@@ -1,6 +1,6 @@
-// === KONFIGURASI SUPABASE (GANTI DENGAN MILIK KAMU) ===
-const SUPABASE_URL = "ISI_PROJECT_URL_SUPA_BASE_KAMU";
-const SUPABASE_ANON_KEY = "ISI_ANON_PUBLIC_KEY_KAMU";
+// === KONFIGURASI SUPABASE ===
+const SUPABASE_URL = "https://elnyetezemihrwgxohnw.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdSO8HmYuyA_7duWutwk";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -35,7 +35,7 @@ async function renderTalents() {
 
   const { data, error } = await query;
   if (error) {
-    list.innerHTML = `<p class="text-sm text-rose-300">Gagal memuat data talent. Cek URL & Key Supabase.</p>`;
+    list.innerHTML = `<p class="text-sm text-rose-300">Gagal memuat data talent. Pastikan SUPABASE_ANON_KEY sudah benar.</p>`;
     return;
   }
 
