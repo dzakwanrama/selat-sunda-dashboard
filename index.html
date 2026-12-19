@@ -3,38 +3,46 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Selat Sunda Creative — Talent & Alat</title>
+  <title>Selat Sunda Creative — Talent & Inventaris</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+<body class="bg-ssc-black text-white min-h-screen font-ssc flex flex-col">
 
   <!-- Navbar -->
-  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
+  <header class="bg-ssc-navy border-b border-white/10 sticky top-0 z-30 shadow-lg">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-lg font-bold text-amber-400 tracking-wide">Selat Sunda Creative</h1>
-        <p class="text-xs text-slate-400">Ruang Kolaborasi, Database Talent & Inventaris Alat</p>
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchPage('talent')">
+        <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo Selat Sunda Creative" class="h-10 w-auto logo-white" />
+        <div class="leading-tight">
+          <h1 class="text-sm sm:text-base font-black tracking-wider uppercase text-white">SELAT SUNDA</h1>
+          <p class="text-[11px] font-extrabold tracking-[0.2em] uppercase text-blue-200">CREATIVE.</p>
+        </div>
       </div>
-      <nav class="flex flex-wrap items-center gap-2 text-sm">
-        <button onclick="switchPage('talent')" id="nav-talent" class="nav-btn px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold">Talent</button>
-        <button onclick="switchPage('alat')" id="nav-alat" class="nav-btn px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700">Status Alat</button>
-        <button onclick="switchPage('pinjam')" id="nav-pinjam" class="nav-btn px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700">Pinjam Alat</button>
-        <button onclick="switchPage('admin')" id="nav-admin" class="nav-btn px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300">Admin Panel</button>
+
+      <nav class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wide">
+        <button onclick="switchPage('talent')" id="nav-talent" class="nav-btn px-3.5 py-2 rounded-lg bg-white text-ssc-navy transition">Talent</button>
+        <button onclick="switchPage('alat')" id="nav-alat" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Status Alat</button>
+        <button onclick="switchPage('pinjam')" id="nav-pinjam" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Pinjam Alat</button>
+        <button onclick="switchPage('admin')" id="nav-admin" class="nav-btn px-3.5 py-2 rounded-lg border border-white/40 text-white hover:bg-white/15 transition">Admin</button>
       </nav>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 py-6">
+  <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
 
     <!-- PAGE 1: TALENT -->
-    <section id="page-talent" class="page-section space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <section id="page-talent" class="page-section space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <h2 class="text-2xl font-bold">Database Talent</h2>
-          <p class="text-sm text-slate-400">Daftar kru kreatif Selat Sunda Creative yang siap berkolaborasi.</p>
+          <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Database Kolaborasi</p>
+          <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Talent Selat Sunda.</h2>
         </div>
-        <select id="filter-role" onchange="renderTalents()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+        <select id="filter-role" onchange="renderTalents()" class="bg-ssc-navy border border-white/20 rounded-lg px-3.5 py-2 text-sm font-semibold text-white">
           <option value="Semua">Semua Role</option>
           <option value="Director">Director</option>
           <option value="Produser">Produser</option>
@@ -43,115 +51,121 @@
           <option value="Soundman">Soundman</option>
         </select>
       </div>
-      <div id="talent-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      <div id="talent-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <p class="text-sm text-white/60">Memuat data talent...</p>
+      </div>
     </section>
 
     <!-- PAGE 2: STATUS ALAT (PUBLIK) -->
-    <section id="page-alat" class="page-section hidden space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <section id="page-alat" class="page-section hidden space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
-          <h2 class="text-2xl font-bold">Katalog & Status Alat</h2>
-          <p class="text-sm text-slate-400">Pantau ketersediaan alat secara real-time sebelum mengajukan peminjaman.</p>
+          <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Inventaris Realtime</p>
+          <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Status Alat.</h2>
         </div>
-        <div class="flex gap-2 text-xs">
-          <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Ready</span>
-          <span class="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">Tidak Tersedia</span>
+        <div class="flex gap-2 text-xs font-bold uppercase">
+          <span class="px-3 py-1 rounded-full bg-white text-ssc-navy">Ready</span>
+          <span class="px-3 py-1 rounded-full bg-white/10 text-blue-200 border border-white/20">Tidak Tersedia</span>
         </div>
       </div>
-      <div class="overflow-x-auto bg-slate-900 border border-slate-800 rounded-xl">
+      <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
         <table class="w-full text-sm text-left">
-          <thead class="bg-slate-800/70 text-slate-300">
+          <thead class="bg-ssc-navy text-blue-200 uppercase text-xs tracking-wider border-b border-white/15">
             <tr>
-              <th class="px-4 py-3">Kode</th>
-              <th class="px-4 py-3">Nama Alat</th>
-              <th class="px-4 py-3">Kategori</th>
-              <th class="px-4 py-3">Status</th>
-              <th class="px-4 py-3">Keterangan</th>
+              <th class="px-4 py-3.5">Kode</th>
+              <th class="px-4 py-3.5">Nama Alat</th>
+              <th class="px-4 py-3.5">Kategori</th>
+              <th class="px-4 py-3.5">Status</th>
+              <th class="px-4 py-3.5">Keterangan</th>
             </tr>
           </thead>
-          <tbody id="public-alat-list" class="divide-y divide-slate-800"></tbody>
+          <tbody id="public-alat-list" class="divide-y divide-white/10"></tbody>
         </table>
       </div>
     </section>
 
     <!-- PAGE 3: FORM PINJAM ALAT (PUBLIK) -->
-    <section id="page-pinjam" class="page-section hidden max-w-2xl mx-auto space-y-5">
-      <div>
-        <h2 class="text-2xl font-bold">Form Peminjaman Alat</h2>
-        <p class="text-sm text-slate-400">Hanya alat berstatus <span class="text-emerald-400 font-medium">Ready</span> yang dapat dipilih. Pengajuan akan diverifikasi oleh Admin/Moderator.</p>
+    <section id="page-pinjam" class="page-section hidden max-w-2xl mx-auto space-y-6">
+      <div class="border-b border-white/10 pb-4">
+        <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Formulir Peminjaman</p>
+        <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Pinjam Alat.</h2>
+        <p class="text-sm text-white/70 mt-1">Hanya alat berstatus <strong class="text-white">READY</strong> yang dapat dipilih. Pengajuan akan diverifikasi Admin/Moderator.</p>
       </div>
-      <form onsubmit="submitLoanRequest(event)" class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+      <form onsubmit="submitLoanRequest(event)" class="bg-ssc-navy/60 border border-white/15 rounded-xl p-6 space-y-4">
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Nama Peminjam / Instansi</label>
-            <input id="loan-name" required type="text" placeholder="Contoh: Budi (Tim Dokumenter)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+            <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Nama Peminjam / Instansi</label>
+            <input id="loan-name" required type="text" placeholder="Contoh: Budi (Tim Dokumenter)" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">No. WhatsApp</label>
-            <input id="loan-phone" required type="text" placeholder="0812xxxxxxxx" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+            <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">No. WhatsApp</label>
+            <input id="loan-phone" required type="text" placeholder="0812xxxxxxxx" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none" />
           </div>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Pilih Alat (Ready)</label>
-          <select id="loan-item" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm"></select>
+          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Pilih Alat (Ready)</label>
+          <select id="loan-item" required class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none"></select>
         </div>
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Tanggal Pinjam</label>
-            <input id="loan-start" required type="date" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+            <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Tanggal Pinjam</label>
+            <input id="loan-start" required type="date" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Tanggal Kembali</label>
-            <input id="loan-end" required type="date" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+            <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Tanggal Kembali</label>
+            <input id="loan-end" required type="date" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none" />
           </div>
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Keperluan / Nama Proyek</label>
-          <textarea id="loan-note" required rows="2" placeholder="Contoh: Syuting film pendek di Yogyakarta" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm"></textarea>
+          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Keperluan / Nama Proyek</label>
+          <textarea id="loan-note" required rows="2" placeholder="Contoh: Syuting film pendek di Yogyakarta" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none"></textarea>
         </div>
-        <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-2.5 rounded-lg text-sm transition">Kirim Pengajuan Pinjam</button>
+        <button type="submit" class="w-full bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase tracking-wider py-3 rounded-lg text-sm transition">Kirim Pengajuan Pinjam</button>
       </form>
-      <div id="loan-feedback" class="hidden text-sm text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3"></div>
+      <div id="loan-feedback" class="hidden text-sm font-semibold text-white bg-ssc-navy border border-blue-400 rounded-lg p-3.5 text-center"></div>
     </section>
 
     <!-- PAGE 4: ADMIN PANEL -->
     <section id="page-admin" class="page-section hidden space-y-6">
       <!-- Login Box -->
-      <div id="admin-login-box" class="max-w-md mx-auto bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
-        <h2 class="text-xl font-bold text-amber-400">Login Admin / Moderator</h2>
-        <p class="text-xs text-slate-400">Akun Owner default — Username: <code class="text-amber-300">owner</code> | Password: <code class="text-amber-300">selatsunda123</code></p>
+      <div id="admin-login-box" class="max-w-md mx-auto bg-ssc-navy border border-white/20 rounded-xl p-6 space-y-4">
+        <div class="flex items-center gap-3">
+          <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-8 w-auto logo-white" />
+          <div>
+            <h2 class="text-lg font-black uppercase tracking-wide">Login Admin.</h2>
+            <p class="text-xs text-blue-200">Akses Owner & Moderator</p>
+          </div>
+        </div>
         <form onsubmit="handleLogin(event)" class="space-y-3">
-          <input id="login-user" required type="text" placeholder="Username" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-          <input id="login-pass" required type="password" placeholder="Password" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-          <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-2 rounded-lg text-sm">Masuk</button>
+          <input id="login-user" required type="text" placeholder="Username" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
+          <input id="login-pass" required type="password" placeholder="Password" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
+          <button type="submit" class="w-full bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase tracking-wider py-2.5 rounded-lg text-sm transition">Masuk</button>
         </form>
-        <p id="login-error" class="hidden text-xs text-rose-400"></p>
+        <p id="login-error" class="hidden text-xs font-semibold text-rose-300"></p>
       </div>
 
-      <!-- Admin Dashboard Content -->
+      <!-- Admin Dashboard -->
       <div id="admin-dashboard" class="hidden space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-ssc-navy border border-white/20 rounded-xl p-4">
           <div>
-            <p class="text-xs text-slate-400">Login sebagai:</p>
-            <h2 class="text-lg font-bold"><span id="active-user-name"></span> <span id="active-user-role" class="text-xs ml-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300"></span></h2>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Aktif Sebagai</p>
+            <h2 class="text-lg font-black uppercase"><span id="active-user-name"></span> <span id="active-user-role" class="text-[10px] ml-2 px-2 py-0.5 rounded bg-white text-ssc-navy align-middle"></span></h2>
           </div>
-          <button onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-sm font-medium">Logout</button>
+          <button onclick="handleLogout()" class="px-4 py-1.5 rounded-lg border border-white/30 hover:bg-white hover:text-ssc-navy text-xs font-bold uppercase tracking-wider transition">Logout</button>
         </div>
 
-        <!-- Tab Admin -->
-        <div class="flex flex-wrap gap-2 text-sm">
-          <button onclick="switchAdminTab('log')" class="admin-tab-btn px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold" data-tab="log">Log Keluar-Masuk Alat</button>
-          <button onclick="switchAdminTab('manage-alat')" class="admin-tab-btn px-3 py-1.5 rounded-lg bg-slate-800" data-tab="manage-alat">Kelola Alat</button>
-          <button onclick="switchAdminTab('manage-talent')" class="admin-tab-btn px-3 py-1.5 rounded-lg bg-slate-800" data-tab="manage-talent">Kelola Talent</button>
-          <button onclick="switchAdminTab('manage-users')" id="tab-btn-users" class="admin-tab-btn px-3 py-1.5 rounded-lg bg-slate-800 hidden" data-tab="manage-users">Akun Moderator (Owner)</button>
+        <div class="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider">
+          <button onclick="switchAdminTab('log')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-white text-ssc-navy" data-tab="log">Log Keluar-Masuk</button>
+          <button onclick="switchAdminTab('manage-alat')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 text-white" data-tab="manage-alat">Kelola Alat</button>
+          <button onclick="switchAdminTab('manage-talent')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 text-white" data-tab="manage-talent">Kelola Talent</button>
+          <button onclick="switchAdminTab('manage-users')" id="tab-btn-users" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 text-white hidden" data-tab="manage-users">Akun Moderator</button>
         </div>
 
-        <!-- Admin Tab 1: Log Pinjam -->
-        <div id="admin-tab-log" class="admin-tab-panel space-y-4">
-          <h3 class="font-semibold text-lg">Riwayat & Pengajuan Peminjaman</h3>
-          <div class="overflow-x-auto bg-slate-900 border border-slate-800 rounded-xl">
+        <!-- Tab 1: Log -->
+        <div id="admin-tab-log" class="admin-tab-panel space-y-3">
+          <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
             <table class="w-full text-sm text-left">
-              <thead class="bg-slate-800/70 text-slate-300">
+              <thead class="bg-ssc-navy text-blue-200 uppercase text-xs tracking-wider border-b border-white/15">
                 <tr>
                   <th class="px-4 py-3">Peminjam</th>
                   <th class="px-4 py-3">Alat</th>
@@ -160,22 +174,22 @@
                   <th class="px-4 py-3">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="admin-log-list" class="divide-y divide-slate-800"></tbody>
+              <tbody id="admin-log-list" class="divide-y divide-white/10"></tbody>
             </table>
           </div>
         </div>
 
-        <!-- Admin Tab 2: Kelola Alat -->
+        <!-- Tab 2: Kelola Alat -->
         <div id="admin-tab-manage-alat" class="admin-tab-panel hidden space-y-4">
-          <form onsubmit="addEquipment(event)" class="bg-slate-900 border border-slate-800 rounded-xl p-4 grid sm:grid-cols-4 gap-3">
-            <input id="new-alat-code" required placeholder="Kode (cth: CAM-03)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <input id="new-alat-name" required placeholder="Nama Alat" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <input id="new-alat-cat" required placeholder="Kategori (Kamera/Audio)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold">+ Tambah Alat</button>
+          <form onsubmit="addEquipment(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-4 gap-3">
+            <input id="new-alat-code" required placeholder="Kode (cth: CAM-02)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <input id="new-alat-name" required placeholder="Nama Alat" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <input id="new-alat-cat" required placeholder="Kategori" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <button type="submit" class="bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase text-xs rounded-lg">+ Tambah Alat</button>
           </form>
-          <div class="overflow-x-auto bg-slate-900 border border-slate-800 rounded-xl">
+          <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
             <table class="w-full text-sm text-left">
-              <thead class="bg-slate-800/70 text-slate-300">
+              <thead class="bg-ssc-navy text-blue-200 uppercase text-xs tracking-wider border-b border-white/15">
                 <tr>
                   <th class="px-4 py-3">Kode</th>
                   <th class="px-4 py-3">Nama Alat</th>
@@ -183,34 +197,34 @@
                   <th class="px-4 py-3">Aksi</th>
                 </tr>
               </thead>
-              <tbody id="admin-alat-list" class="divide-y divide-slate-800"></tbody>
+              <tbody id="admin-alat-list" class="divide-y divide-white/10"></tbody>
             </table>
           </div>
         </div>
 
-        <!-- Admin Tab 3: Kelola Talent -->
+        <!-- Tab 3: Kelola Talent -->
         <div id="admin-tab-manage-talent" class="admin-tab-panel hidden space-y-4">
-          <form onsubmit="addTalent(event)" class="bg-slate-900 border border-slate-800 rounded-xl p-4 grid sm:grid-cols-4 gap-3">
-            <input id="new-talent-name" required placeholder="Nama Lengkap" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <select id="new-talent-role" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
+          <form onsubmit="addTalent(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-4 gap-3">
+            <input id="new-talent-name" required placeholder="Nama Lengkap" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <select id="new-talent-role" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
               <option>Director</option>
               <option>Produser</option>
               <option>Editor</option>
               <option>Videografer</option>
               <option>Soundman</option>
             </select>
-            <input id="new-talent-contact" required placeholder="IG / WhatsApp" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-semibold">+ Tambah Talent</button>
+            <input id="new-talent-contact" required placeholder="IG / WhatsApp" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <button type="submit" class="bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase text-xs rounded-lg">+ Tambah Talent</button>
           </form>
           <div id="admin-talent-list" class="space-y-2"></div>
         </div>
 
-        <!-- Admin Tab 4: Kelola Moderator (Khusus Owner) -->
+        <!-- Tab 4: Kelola Moderator (Owner) -->
         <div id="admin-tab-manage-users" class="admin-tab-panel hidden space-y-4">
-          <form onsubmit="addModerator(event)" class="bg-slate-900 border border-slate-800 rounded-xl p-4 grid sm:grid-cols-3 gap-3">
-            <input id="new-mod-user" required placeholder="Username Moderator baru" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <input id="new-mod-pass" required type="password" placeholder="Password" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
-            <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-sm font-semibold">+ Buat Akun Moderator</button>
+          <form onsubmit="addModerator(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-3 gap-3">
+            <input id="new-mod-user" required placeholder="Username Moderator baru" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <input id="new-mod-pass" required type="password" placeholder="Password" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <button type="submit" class="bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase text-xs rounded-lg">+ Buat Moderator</button>
           </form>
           <div id="admin-user-list" class="space-y-2"></div>
         </div>
@@ -219,20 +233,52 @@
 
   </main>
 
-  <footer class="max-w-6xl mx-auto px-4 py-8 text-center text-xs text-slate-500 border-t border-slate-900 mt-10">
-    Selat Sunda Creative — Demangan, Bangunharjo, Kec. Sewon, Kabupaten Bantul, Yogyakarta • WhatsApp: 0822-5630-8730
+  <footer class="bg-ssc-navy border-t border-white/10 mt-12">
+    <div class="max-w-6xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-blue-200/80">
+      <div class="flex items-center gap-2.5">
+        <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-6 w-auto logo-white" />
+        <span class="font-bold uppercase tracking-wider text-white">Selat Sunda Creative.</span>
+      </div>
+      <p class="text-center sm:text-right">Demangan, Bangunharjo, Kec. Sewon, Bantul, Yogyakarta • WA: 0822-5630-8730</p>
+    </div>
   </footer>
 
   <script src="app.js"></script>
 </body>
 </html>
-```[cite: 1]
+```[cite: 3, 4]
 
 ---
 
 #### 2. `style.css`
 ```css
-/* Tambahan transisi halus */
+:root {
+  --ssc-navy: #0f1d45;
+  --ssc-navy-deep: #09122b;
+  --ssc-black: #05070d;
+}
+
+.font-ssc {
+  font-family: "Montserrat", system-ui, -apple-system, sans-serif;
+}
+
+.bg-ssc-navy {
+  background-color: var(--ssc-navy);
+}
+
+.bg-ssc-black {
+  background: radial-gradient(circle at top, #10214f 0%, #060a17 55%, #000000 100%);
+}
+
+.text-ssc-navy {
+  color: var(--ssc-navy);
+}
+
+/* Mengubah logo hitam menjadi putih bersih di atas tema biru gelap/hitam */
+.logo-white {
+  filter: brightness(0) invert(1);
+}
+
 .page-section,
 .admin-tab-panel {
   animation: fadeIn 0.2s ease-in-out;
