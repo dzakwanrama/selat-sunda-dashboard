@@ -195,10 +195,20 @@
             <input id="loan-end" required type="text" placeholder="dd/mm/yyyy" readonly class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none cursor-pointer" />
           </div>
         </div>
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Foto Kondisi Alat Sebelum Dipinjam (Wajib)</label>
-          <input id="loan-photo-before" required type="file" accept="image/*" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-blue-100 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-white file:text-[#0f1d45] file:font-bold file:text-xs" />
-          <p class="text-[11px] text-blue-200/70 mt-1">Bisa langsung foto dari kamera HP. Otomatis dikonversi ke <strong>.webp</strong> agar hemat penyimpanan.</p>
+       <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-2">Foto Kondisi Alat Sebelum Dipinjam (Wajib)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="document.getElementById('loan-photo-camera').click()" class="py-2.5 px-3 rounded-lg bg-white text-[#0f1d45] font-bold text-xs uppercase hover:bg-blue-100 transition">
+              Buka Kamera HP
+            </button>
+            <button type="button" onclick="document.getElementById('loan-photo-gallery').click()" class="py-2.5 px-3 rounded-lg bg-ssc-black border border-white/30 text-white font-bold text-xs uppercase hover:bg-white/10 transition">
+              Pilih dari Galeri
+            </button>
+          </div>
+          <input id="loan-photo-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoPick(event, 'before')" />
+          <input id="loan-photo-gallery" type="file" accept="image/*" class="hidden" onchange="handlePhotoPick(event, 'before')" />
+          <p id="loan-photo-before-name" class="text-[11px] text-emerald-300 mt-1.5 hidden"></p>
+          <p class="text-[11px] text-blue-200/70 mt-1">Otomatis dikonversi ke <strong>.webp</strong> agar hemat penyimpanan.</p>
         </div>
         <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Keperluan / Nama Proyek</label>
@@ -337,9 +347,19 @@
             <option value="Kurang / Hilang">Kurang / Hilang (Masuk Maintenance)</option>
           </select>
         </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Foto Kondisi Sesudah Kembali (Wajib)</label>
-          <input id="return-photo-after" required type="file" accept="image/*" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-blue-100 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-white file:text-[#0f1d45] file:font-bold file:text-xs" />
+       <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-2">Foto Kondisi Sesudah Kembali (Wajib)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="document.getElementById('return-photo-camera').click()" class="py-2 px-3 rounded-lg bg-white text-[#0f1d45] font-bold text-xs uppercase hover:bg-blue-100 transition">
+              Buka Kamera HP
+            </button>
+            <button type="button" onclick="document.getElementById('return-photo-gallery').click()" class="py-2 px-3 rounded-lg bg-ssc-black border border-white/30 text-white font-bold text-xs uppercase hover:bg-white/10 transition">
+              Pilih dari Galeri
+            </button>
+          </div>
+          <input id="return-photo-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoPick(event, 'after')" />
+          <input id="return-photo-gallery" type="file" accept="image/*" class="hidden" onchange="handlePhotoPick(event, 'after')" />
+          <p id="return-photo-after-name" class="text-[11px] text-emerald-300 mt-1.5 hidden"></p>
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Catatan Pengecekan</label>
