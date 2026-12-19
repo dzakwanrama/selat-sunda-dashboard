@@ -1,0 +1,59 @@
+```css
+:root {
+  --ssc-navy: #0f1d45;
+  --ssc-navy-deep: #09122b;
+  --ssc-black: #05070d;
+}
+
+html,
+body {
+  background-color: #05070d;
+  color: #ffffff;
+  margin: 0;
+  padding: 0;
+}
+
+.font-ssc {
+  font-family: "Montserrat", system-ui, -apple-system, sans-serif;
+}
+
+.bg-ssc-navy {
+  background-color: var(--ssc-navy) !important;
+}
+
+.bg-ssc-black {
+  background: radial-gradient(circle at top, #10214f 0%, #060a17 55%, #000000 100%) !important;
+  background-color: var(--ssc-black) !important;
+}
+
+.text-ssc-navy {
+  color: var(--ssc-navy) !important;
+}
+
+/* Mengubah logo hitam menjadi putih bersih di atas background gelap */
+.logo-white {
+  filter: brightness(0) invert(1);
+}
+
+/* Animasi transisi antar halaman & tab */
+.page-section,
+.admin-tab-panel {
+  animation: fadeIn 0.2s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Styling dropdown option agar terbaca jelas */
+select option {
+  background-color: #0f1d45;
+  color: #ffffff;
+}
