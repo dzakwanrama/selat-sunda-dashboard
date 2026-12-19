@@ -6,6 +6,77 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = JSON.parse(sessionStorage.getItem("ssc_user") || "null");
 
+// --- HELPER: INISIALISASI KALENDER dd/mm/yyyy (±5 TAHUN) ---
+let fpStart = null;
+let fpEnd = null;
+
+function initDatePickers() {
+  const startEl = document.getElementById("loan-start");
+  const endEl = document.getElementById("loan-end");
+  if (!startEl || !endEl || fpStart) return;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const minLimit = new Date(today.getFullYear() - 5, today.getMonth(), today.getDate());
+  const maxLimit = new Date(today.getFullYear() + 5, today.getMonth(), today.getDate());
+
+  fpEnd = flatpickr(endEl, {
+    dateFormat: "d/m/Y",
+    allowInput: false,
+    minDate: today,
+    maxDate: maxLimit,
+    defaultDate: today
+  });
+
+  fpStart = flatpickr(startEl, {
+    dateFormat: "d/m/Y",
+    allowInput: false,
+    minDate: minLimit,
+    maxDate: maxLimit,
+    defaultDate: today,
+    onChange: function (selectedDates) {
+      if (selectedDates.length > 0) {
+        const pickedStart = selectedDates[0];
+        fpEnd.set("minDate", pickedStart);
+        if (fpEnd.selectedDates[0] && fpEnd.selectedDates[0] < pickedStart) {
+          fpEnd.setDate(pickedStart, true);
+        }
+      }
+    }
+  });
+}
+
+// Konversi "dd/mm/yyyy" -> "yyyy-mm-dd" untuk database Supabase
+function dmyToIso(dmyStr) {
+  const parts = dmyStr.split("/");
+  if (parts.length !== 3) return "";
+  return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+}
+
+// Konversi "yyyy-mm-dd" -> "dd/mm/yyyy" untuk tampilan di tabel Log Admin
+function isoToDmy(isoStr) {
+  if (!isoStr) return "-";
+  const parts = isoStr.split("-");
+  if (parts.length !== 3) return isoStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+// --- HELPER: HITUNG SISA HARI / LEWAT HARI (FORMAT -day) ---
+function getRemainingDaysInfo(endDateStr) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const endDate = new Date(endDateStr + "T00:00:00");
+  const diffDays = Math.round((endDate - today) / (1000 * 60 * 60 * 24));
+
+  if (diffDays > 0) {
+    return `<span class="inline-block px-2 py-0.5 rounded bg-blue-500/20 border border-blue-400/30 text-blue-200 font-bold">-${diffDays} day</span>`;
+  } else if (diffDays === 0) {
+    return `<span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold">0 day (Hari ini)</span>`;
+  } else {
+    return `<span class="inline-block px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-300 font-bold">+${Math.abs(diffDays)} day (Lewat)</span>`;
+  }
+}
+
 // --- HELPER: KONVERSI FOTO KE WEBP & UPLOAD KE SUPABASE STORAGE ---
 async function convertToWebPAndUpload(file, prefix) {
   const bitmap = await createImageBitmap(file);
@@ -39,22 +110,6 @@ async function convertToWebPAndUpload(file, prefix) {
   return data.publicUrl;
 }
 
-// --- HELPER: HITUNG SISA HARI / LEWAT HARI ---
-function getRemainingDaysInfo(endDateStr) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const endDate = new Date(endDateStr + "T00:00:00");
-  const diffDays = Math.round((endDate - today) / (1000 * 60 * 60 * 24));
-
-  if (diffDays > 0) {
-    return `<span class="text-blue-200">s/d ${endDateStr} • <strong>Kurang ${diffDays} hari lagi</strong></span>`;
-  } else if (diffDays === 0) {
-    return `<span class="text-amber-300 font-bold">s/d ${endDateStr} • Batas kembali HARI INI</span>`;
-  } else {
-    return `<span class="text-rose-300 font-bold">s/d ${endDateStr} • Sudah lewat ${Math.abs(diffDays)} hari!</span>`;
-  }
-}
-
 // --- NAVIGASI ---
 function switchPage(page) {
   document.querySelectorAll(".page-section").forEach(el => el.classList.add("hidden"));
@@ -70,7 +125,10 @@ function switchPage(page) {
 
   if (page === "talent") renderTalents();
   if (page === "alat") renderPublicEquipment();
-  if (page === "pinjam") renderLoanDropdown();
+  if (page === "pinjam") {
+    initDatePickers();
+    renderLoanDropdown();
+  }
   if (page === "admin") renderAdminView();
 }
 
@@ -127,9 +185,9 @@ async function renderPublicEquipment() {
     let infoHtml = `<span class="text-xs text-blue-200/80">${item.note || "-"}</span>`;
     if (activeLoan && item.status !== "Ready") {
       infoHtml = `
-        <div class="space-y-0.5 text-xs">
-          <div>Dipinjam oleh: <strong class="text-white font-black text-sm">${activeLoan.borrower}</strong></div>
-          <div>${getRemainingDaysInfo(activeLoan.end_date)}</div>
+        <div class="space-y-1 text-xs">
+          <div>Peminjam: <strong class="text-white font-black text-sm tracking-wide">${activeLoan.borrower}</strong></div>
+          <div>Sisa waktu: ${getRemainingDaysInfo(activeLoan.end_date)}</div>
         </div>
       `;
     }
@@ -165,7 +223,16 @@ async function submitLoanRequest(e) {
   const equipmentName = select.options[select.selectedIndex]?.dataset?.name || "";
   const photoFile = document.getElementById("loan-photo-before").files[0];
 
+  const startRaw = document.getElementById("loan-start").value;
+  const endRaw = document.getElementById("loan-end").value;
+  const startIso = dmyToIso(startRaw);
+  const endIso = dmyToIso(endRaw);
+
   if (!equipmentId) return alert("Pilih alat yang tersedia.");
+  if (!startIso || !endIso) return alert("Pilih tanggal pinjam dan kembali dari kalender.");
+  if (new Date(endIso) < new Date(startIso)) {
+    return alert("Tanggal kembali tidak boleh lebih awal dari tanggal pinjam!");
+  }
   if (!photoFile) return alert("Wajib mengunggah foto kondisi alat sebelum dipinjam.");
 
   btn.disabled = true;
@@ -179,8 +246,8 @@ async function submitLoanRequest(e) {
       phone: document.getElementById("loan-phone").value,
       equipment_id: equipmentId,
       equipment_name: equipmentName,
-      start_date: document.getElementById("loan-start").value,
-      end_date: document.getElementById("loan-end").value,
+      start_date: startIso,
+      end_date: endIso,
       note: document.getElementById("loan-note").value,
       photo_before_url: photoBeforeUrl,
       status: "Menunggu"
@@ -189,6 +256,14 @@ async function submitLoanRequest(e) {
     if (error) throw new Error(error.message);
 
     e.target.reset();
+    if (fpStart && fpEnd) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      fpStart.setDate(today, true);
+      fpEnd.set("minDate", today);
+      fpEnd.setDate(today, true);
+    }
+
     const fb = document.getElementById("loan-feedback");
     fb.textContent = "Pengajuan & foto WebP berhasil dikirim! Menunggu persetujuan Admin/Moderator.";
     fb.classList.remove("hidden");
@@ -338,7 +413,7 @@ async function renderAdminLogs() {
           <div class="font-semibold">${l.equipment_name}</div>
           <div class="text-[11px] flex gap-3 mt-1">${photoLinks.join(" • ") || "<span class='text-white/40'>Tanpa foto</span>"}</div>
         </td>
-        <td class="px-4 py-3 align-top text-xs text-blue-200 whitespace-nowrap">${l.start_date}<br/>s/d ${l.end_date}</td>
+        <td class="px-4 py-3 align-top text-xs text-blue-200 whitespace-nowrap">${isoToDmy(l.start_date)}<br/>s/d ${isoToDmy(l.end_date)}</td>
         <td class="px-4 py-3 align-top">
           <span class="text-xs font-extrabold uppercase">${l.status}</span>
           ${checkInfo}
@@ -355,14 +430,13 @@ async function updateLoanStatus(loanId, equipmentId, newStatus, borrower, endDat
   if (equipmentId && newStatus === "Dipinjam") {
     await sb.from("equipment").update({
       status: "Tidak Tersedia",
-      note: `Dipinjam oleh ${borrower} (s/d ${endDate})`
+      note: `Dipinjam oleh ${borrower}`
     }).eq("id", equipmentId);
   }
   renderAdminLogs();
   renderAdminEquipment();
 }
 
-// Batalkan jika salah klik Setujui
 async function cancelApprovedLoan(loanId, equipmentId) {
   const yakin = confirm("Batalkan persetujuan ini? Status pengajuan akan kembali ke 'Menunggu' dan alat kembali 'Ready'.");
   if (!yakin) return;
