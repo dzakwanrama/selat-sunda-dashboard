@@ -15,46 +15,35 @@
       --ssc-navy-deep: #09122b;
       --ssc-black: #05070d;
     }
-
-    html,
-    body {
+    html, body {
       background-color: #05070d !important;
       color: #ffffff;
       margin: 0;
       padding: 0;
     }
-
     .font-ssc {
       font-family: "Montserrat", system-ui, -apple-system, sans-serif;
     }
-
     .bg-ssc-navy {
       background-color: var(--ssc-navy) !important;
     }
-
     .bg-ssc-black {
       background: radial-gradient(circle at top, #10214f 0%, #060a17 55%, #000000 100%) !important;
       background-color: var(--ssc-black) !important;
     }
-
     .text-ssc-navy {
       color: var(--ssc-navy) !important;
     }
-
     .logo-white {
       filter: brightness(0) invert(1);
     }
-
-    .page-section,
-    .admin-tab-panel {
+    .page-section, .admin-tab-panel {
       animation: fadeIn 0.2s ease-in-out;
     }
-
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
     }
-
     select option {
       background-color: #0f1d45;
       color: #ffffff;
@@ -75,7 +64,7 @@
       </div>
 
       <nav class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wide">
-        <button onclick="switchPage('talent')" id="nav-talent" class="nav-btn px-3.5 py-2 rounded-lg bg-white text-ssc-navy transition">Talent</button>
+        <button onclick="switchPage('talent')" id="nav-talent" class="nav-btn px-3.5 py-2 rounded-lg bg-white text-[#0f1d45] transition">Talent</button>
         <button onclick="switchPage('alat')" id="nav-alat" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Status Alat</button>
         <button onclick="switchPage('pinjam')" id="nav-pinjam" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Pinjam Alat</button>
         <button onclick="switchPage('admin')" id="nav-admin" class="nav-btn px-3.5 py-2 rounded-lg border border-white/40 text-white hover:bg-white/15 transition">Admin</button>
@@ -113,9 +102,10 @@
           <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Inventaris Realtime</p>
           <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Status Alat.</h2>
         </div>
-        <div class="flex gap-2 text-xs font-bold uppercase">
-          <span class="px-3 py-1 rounded-full bg-white text-ssc-navy">Ready</span>
-          <span class="px-3 py-1 rounded-full bg-white/10 text-blue-200 border border-white/20">Tidak Tersedia</span>
+        <div class="flex flex-wrap gap-2 text-xs font-bold uppercase">
+          <span class="px-3 py-1 rounded-full bg-white text-[#0f1d45]">Ready</span>
+          <span class="px-3 py-1 rounded-full bg-white/10 text-blue-200 border border-white/20">Dipinjam</span>
+          <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">Maintenance</span>
         </div>
       </div>
       <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
@@ -126,7 +116,7 @@
               <th class="px-4 py-3.5">Nama Alat</th>
               <th class="px-4 py-3.5">Kategori</th>
               <th class="px-4 py-3.5">Status</th>
-              <th class="px-4 py-3.5">Keterangan</th>
+              <th class="px-4 py-3.5">Keterangan &amp; Waktu</th>
             </tr>
           </thead>
           <tbody id="public-alat-list" class="divide-y divide-white/10"></tbody>
@@ -139,7 +129,7 @@
       <div class="border-b border-white/10 pb-4">
         <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Formulir Peminjaman</p>
         <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Pinjam Alat.</h2>
-        <p class="text-sm text-white/70 mt-1">Hanya alat berstatus <strong class="text-white">READY</strong> yang dapat dipilih. Pengajuan akan diverifikasi Admin/Moderator.</p>
+        <p class="text-sm text-white/70 mt-1">Hanya alat berstatus <strong class="text-white">READY</strong> yang dapat dipilih. Foto kondisi akan otomatis dikompres ke format <strong>WebP</strong>.</p>
       </div>
       <form onsubmit="submitLoanRequest(event)" class="bg-ssc-navy/60 border border-white/15 rounded-xl p-6 space-y-4">
         <div class="grid sm:grid-cols-2 gap-4">
@@ -167,10 +157,15 @@
           </div>
         </div>
         <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Foto Kondisi Alat Sebelum Dipinjam (Wajib)</label>
+          <input id="loan-photo-before" required type="file" accept="image/*" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-blue-100 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-white file:text-[#0f1d45] file:font-bold file:text-xs" />
+          <p class="text-[11px] text-blue-200/70 mt-1">Bisa langsung foto dari kamera HP. Otomatis dikonversi ke <strong>.webp</strong> agar hemat penyimpanan.</p>
+        </div>
+        <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Keperluan / Nama Proyek</label>
           <textarea id="loan-note" required rows="2" placeholder="Contoh: Syuting film pendek di Yogyakarta" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none"></textarea>
         </div>
-        <button type="submit" class="w-full bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase tracking-wider py-3 rounded-lg text-sm transition">Kirim Pengajuan Pinjam</button>
+        <button id="loan-submit-btn" type="submit" class="w-full bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase tracking-wider py-3 rounded-lg text-sm transition">Kirim Pengajuan Pinjam</button>
       </form>
       <div id="loan-feedback" class="hidden text-sm font-semibold text-white bg-ssc-navy border border-blue-400 rounded-lg p-3.5 text-center"></div>
     </section>
@@ -183,13 +178,13 @@
           <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-8 w-auto logo-white" />
           <div>
             <h2 class="text-lg font-black uppercase tracking-wide">Login Admin.</h2>
-            <p class="text-xs text-blue-200">Akses Owner & Moderator</p>
+            <p class="text-xs text-blue-200">Akses Owner &amp; Moderator</p>
           </div>
         </div>
         <form onsubmit="handleLogin(event)" class="space-y-3">
           <input id="login-user" required type="text" placeholder="Username" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
           <input id="login-pass" required type="password" placeholder="Password" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
-          <button type="submit" class="w-full bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase tracking-wider py-2.5 rounded-lg text-sm transition">Masuk</button>
+          <button type="submit" class="w-full bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase tracking-wider py-2.5 rounded-lg text-sm transition">Masuk</button>
         </form>
         <p id="login-error" class="hidden text-xs font-semibold text-rose-300"></p>
       </div>
@@ -199,13 +194,13 @@
         <div class="flex flex-wrap items-center justify-between gap-3 bg-ssc-navy border border-white/20 rounded-xl p-4">
           <div>
             <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Aktif Sebagai</p>
-            <h2 class="text-lg font-black uppercase"><span id="active-user-name"></span> <span id="active-user-role" class="text-[10px] ml-2 px-2 py-0.5 rounded bg-white text-ssc-navy align-middle"></span></h2>
+            <h2 class="text-lg font-black uppercase"><span id="active-user-name"></span> <span id="active-user-role" class="text-[10px] ml-2 px-2 py-0.5 rounded bg-white text-[#0f1d45] align-middle"></span></h2>
           </div>
-          <button onclick="handleLogout()" class="px-4 py-1.5 rounded-lg border border-white/30 hover:bg-white hover:text-ssc-navy text-xs font-bold uppercase tracking-wider transition">Logout</button>
+          <button onclick="handleLogout()" class="px-4 py-1.5 rounded-lg border border-white/30 hover:bg-white hover:text-[#0f1d45] text-xs font-bold uppercase tracking-wider transition">Logout</button>
         </div>
 
         <div class="flex flex-wrap gap-2 text-xs font-bold uppercase tracking-wider">
-          <button onclick="switchAdminTab('log')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-white text-ssc-navy" data-tab="log">Log Keluar-Masuk</button>
+          <button onclick="switchAdminTab('log')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-white text-[#0f1d45]" data-tab="log">Log Keluar-Masuk</button>
           <button onclick="switchAdminTab('manage-alat')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 text-white" data-tab="manage-alat">Kelola Alat</button>
           <button onclick="switchAdminTab('manage-talent')" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 text-white" data-tab="manage-talent">Kelola Talent</button>
           <button onclick="switchAdminTab('manage-users')" id="tab-btn-users" class="admin-tab-btn px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 text-white hidden" data-tab="manage-users">Akun Moderator</button>
@@ -218,9 +213,9 @@
               <thead class="bg-ssc-navy text-blue-200 uppercase text-xs tracking-wider border-b border-white/15">
                 <tr>
                   <th class="px-4 py-3">Peminjam</th>
-                  <th class="px-4 py-3">Alat</th>
+                  <th class="px-4 py-3">Alat &amp; Foto</th>
                   <th class="px-4 py-3">Tanggal</th>
-                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3">Status &amp; Pengecekan</th>
                   <th class="px-4 py-3">Aksi</th>
                 </tr>
               </thead>
@@ -235,7 +230,7 @@
             <input id="new-alat-code" required placeholder="Kode (cth: CAM-02)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-alat-name" required placeholder="Nama Alat" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-alat-cat" required placeholder="Kategori" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase text-xs rounded-lg">+ Tambah Alat</button>
+            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg">+ Tambah Alat</button>
           </form>
           <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
             <table class="w-full text-sm text-left">
@@ -264,7 +259,7 @@
               <option>Soundman</option>
             </select>
             <input id="new-talent-contact" required placeholder="IG / WhatsApp" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase text-xs rounded-lg">+ Tambah Talent</button>
+            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg">+ Tambah Talent</button>
           </form>
           <div id="admin-talent-list" class="space-y-2"></div>
         </div>
@@ -274,7 +269,7 @@
           <form onsubmit="addModerator(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-3 gap-3">
             <input id="new-mod-user" required placeholder="Username Moderator baru" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-mod-pass" required type="password" placeholder="Password" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-ssc-navy font-black uppercase text-xs rounded-lg">+ Buat Moderator</button>
+            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg">+ Buat Moderator</button>
           </form>
           <div id="admin-user-list" class="space-y-2"></div>
         </div>
@@ -282,6 +277,42 @@
     </section>
 
   </main>
+
+  <!-- MODAL VERIFIKASI PENGEMBALIAN ALAT (KHUSUS ADMIN/MODERATOR) -->
+  <div id="return-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Verifikasi Pengembalian</p>
+        <h3 class="text-lg font-black uppercase" id="return-modal-title">Cek Kondisi Alat.</h3>
+        <p class="text-xs text-blue-200 mt-1">Penerima otomatis tercatat sebagai: <strong id="return-receiver-name" class="text-white"></strong></p>
+      </div>
+      <form onsubmit="submitReturnVerification(event)" class="space-y-3">
+        <input type="hidden" id="return-loan-id" />
+        <input type="hidden" id="return-equipment-id" />
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Status Pengecekan Kondisi</label>
+          <select id="return-condition" required class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="Aman">Aman &amp; Lengkap (Alat kembali Ready)</option>
+            <option value="Rusak Ringan">Rusak Ringan (Masuk Maintenance)</option>
+            <option value="Rusak Berat">Rusak Berat (Masuk Maintenance)</option>
+            <option value="Kurang / Hilang">Kurang / Hilang (Masuk Maintenance)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Foto Kondisi Sesudah Kembali (Wajib)</label>
+          <input id="return-photo-after" required type="file" accept="image/*" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-blue-100 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-white file:text-[#0f1d45] file:font-bold file:text-xs" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Catatan Pengecekan</label>
+          <textarea id="return-note" rows="2" placeholder="Contoh: Lengkap baterai 2x, lensa bersih" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeReturnModal()" class="flex-1 py-2.5 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Batal</button>
+          <button id="return-submit-btn" type="submit" class="flex-1 py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Simpan &amp; Terima</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <footer class="bg-ssc-navy border-t border-white/10 mt-12">
     <div class="max-w-6xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-blue-200/80">
