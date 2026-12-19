@@ -9,7 +9,57 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root {
+      --ssc-navy: #0f1d45;
+      --ssc-navy-deep: #09122b;
+      --ssc-black: #05070d;
+    }
+
+    html,
+    body {
+      background-color: #05070d !important;
+      color: #ffffff;
+      margin: 0;
+      padding: 0;
+    }
+
+    .font-ssc {
+      font-family: "Montserrat", system-ui, -apple-system, sans-serif;
+    }
+
+    .bg-ssc-navy {
+      background-color: var(--ssc-navy) !important;
+    }
+
+    .bg-ssc-black {
+      background: radial-gradient(circle at top, #10214f 0%, #060a17 55%, #000000 100%) !important;
+      background-color: var(--ssc-black) !important;
+    }
+
+    .text-ssc-navy {
+      color: var(--ssc-navy) !important;
+    }
+
+    .logo-white {
+      filter: brightness(0) invert(1);
+    }
+
+    .page-section,
+    .admin-tab-panel {
+      animation: fadeIn 0.2s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    select option {
+      background-color: #0f1d45;
+      color: #ffffff;
+    }
+  </style>
 </head>
 <body class="bg-ssc-black text-white min-h-screen font-ssc flex flex-col">
 
