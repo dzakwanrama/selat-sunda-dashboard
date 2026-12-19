@@ -239,18 +239,18 @@
         <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-6 w-auto logo-white" />
         <span class="font-bold uppercase tracking-wider text-white">Selat Sunda Creative.</span>
       </div>
-      <p class="text-center sm:text-right">Demangan, Bangunharjo, Kec. Sewon, Bantul, Yogyakarta • WA: 0822-5630-8730</p>
+      <p class="text-center sm:text-right">Demangan, Bangunharjo, Kec. Sewon, Kabupaten Bantul, Daerah Istimewa, Yogyakarta 55188 • WA: 0822-5630-8730</p>
     </div>
   </footer>
 
   <script src="app.js"></script>
 </body>
 </html>
-```[cite: 3, 4]
+```[cite: 7]
 
 ---
 
-#### 2. `style.css`
+### 2. `style.css`
 ```css
 :root {
   --ssc-navy: #0f1d45;
@@ -258,27 +258,37 @@
   --ssc-black: #05070d;
 }
 
+html,
+body {
+  background-color: #05070d;
+  color: #ffffff;
+  margin: 0;
+  padding: 0;
+}
+
 .font-ssc {
   font-family: "Montserrat", system-ui, -apple-system, sans-serif;
 }
 
 .bg-ssc-navy {
-  background-color: var(--ssc-navy);
+  background-color: var(--ssc-navy) !important;
 }
 
 .bg-ssc-black {
-  background: radial-gradient(circle at top, #10214f 0%, #060a17 55%, #000000 100%);
+  background: radial-gradient(circle at top, #10214f 0%, #060a17 55%, #000000 100%) !important;
+  background-color: var(--ssc-black) !important;
 }
 
 .text-ssc-navy {
-  color: var(--ssc-navy);
+  color: var(--ssc-navy) !important;
 }
 
-/* Mengubah logo hitam menjadi putih bersih di atas tema biru gelap/hitam */
+/* Mengubah logo hitam menjadi putih bersih di atas background gelap */
 .logo-white {
   filter: brightness(0) invert(1);
 }
 
+/* Animasi transisi antar halaman & tab */
 .page-section,
 .admin-tab-panel {
   animation: fadeIn 0.2s ease-in-out;
@@ -293,4 +303,10 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Styling dropdown option agar terbaca jelas */
+select option {
+  background-color: #0f1d45;
+  color: #ffffff;
 }
