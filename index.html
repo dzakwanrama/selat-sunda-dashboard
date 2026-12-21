@@ -91,10 +91,10 @@
 </head>
 <body class="bg-ssc-black text-white min-h-screen font-ssc flex flex-col">
 
-  <!-- Navbar -->
+  <!-- Navbar Publik (Tanpa tombol Admin) -->
   <header class="bg-ssc-navy border-b border-white/10 sticky top-0 z-30 shadow-lg">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 cursor-pointer" onclick="switchPage('talent')">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchPage('beranda')">
         <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo Selat Sunda Creative" class="h-10 w-auto logo-white" />
         <div class="leading-tight">
           <h1 class="text-sm sm:text-base font-black tracking-wider uppercase text-white">SELAT SUNDA</h1>
@@ -103,22 +103,81 @@
       </div>
 
       <nav class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wide">
-        <button onclick="switchPage('talent')" id="nav-talent" class="nav-btn px-3.5 py-2 rounded-lg bg-white text-[#0f1d45] transition">Talent</button>
+        <button onclick="switchPage('beranda')" id="nav-beranda" class="nav-btn px-3.5 py-2 rounded-lg bg-white text-[#0f1d45] transition">Beranda</button>
+        <button onclick="switchPage('talent')" id="nav-talent" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Talent</button>
         <button onclick="switchPage('alat')" id="nav-alat" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Status Alat</button>
         <button onclick="switchPage('pinjam')" id="nav-pinjam" class="nav-btn px-3.5 py-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition">Pinjam Alat</button>
-        <button onclick="switchPage('admin')" id="nav-admin" class="nav-btn px-3.5 py-2 rounded-lg border border-white/40 text-white hover:bg-white/15 transition">Admin</button>
       </nav>
     </div>
   </header>
 
   <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
 
+    <!-- PAGE 0: BERANDA / INTRO -->
+    <section id="page-beranda" class="page-section space-y-10 py-4 sm:py-8">
+      <div class="bg-ssc-navy/70 border border-white/15 rounded-2xl p-6 sm:p-10 space-y-6 shadow-2xl">
+        <div class="space-y-3 max-w-3xl">
+          <p class="text-xs font-bold uppercase tracking-[0.25em] text-blue-300">Ruang Kolaborasi &amp; Inventaris</p>
+          <h2 class="text-3xl sm:text-5xl font-black uppercase tracking-tight leading-tight">
+            Selat Sunda Creative.
+          </h2>
+          <p class="text-sm sm:text-base text-blue-100/90 leading-relaxed">
+            Ruang Utama Komunitas <strong>Selat Sunda Creative</strong>. Tempat bertukar pikiran, berjejaring, dan berkolaborasi untuk menciptakan sebuah karya seni. Melalui portal ini, kamu dapat menjelajahi daftar talent dan portofolionya, memantau ketersediaan alat secara realtime, serta mengajukan peminjaman inventaris produksi.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap gap-3 pt-1">
+          <button onclick="switchPage('talent')" class="px-5 py-3 rounded-lg bg-white text-[#0f1d45] text-xs sm:text-sm font-black uppercase tracking-wider hover:bg-blue-100 transition">
+            Lihat Talent
+          </button>
+          <button onclick="switchPage('alat')" class="px-5 py-3 rounded-lg bg-white/10 border border-white/25 text-white text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-white/20 transition">
+            Cek Status Alat
+          </button>
+          <button onclick="switchPage('pinjam')" class="px-5 py-3 rounded-lg border border-blue-300/50 text-blue-200 text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-blue-500/20 transition">
+            Ajukan Pinjam Alat
+          </button>
+        </div>
+      </div>
+
+      <!-- Highlight Menu -->
+      <div class="grid md:grid-cols-3 gap-4">
+        <button onclick="switchPage('talent')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
+          <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">01 • Kolaborasi</span>
+          <h3 class="text-lg font-extrabold uppercase tracking-tight">Database Talent</h3>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Temukan Director, Produser, Editor, Videografer, dan Soundman. Klik kartu talent untuk langsung membuka link portofolionya.</p>
+        </button>
+
+        <button onclick="switchPage('alat')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
+          <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">02 • Realtime</span>
+          <h3 class="text-lg font-extrabold uppercase tracking-tight">Status Inventaris</h3>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Cek ketersediaan alat yang Ready, sedang dipinjam, atau dalam status Maintenance beserta estimasi waktu pengembalian.</p>
+        </button>
+
+        <button onclick="switchPage('pinjam')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
+          <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">03 • Peminjaman</span>
+          <h3 class="text-lg font-extrabold uppercase tracking-tight">Form Pinjam Alat</h3>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Ajukan peminjaman alat yang berstatus Ready lengkap dengan tanggal pinjam-kembali dan foto dokumentasi kondisi alat.</p>
+        </button>
+      </div>
+
+      <!-- Kanal Komunitas -->
+      <div class="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs">
+        <p class="text-blue-200/80 uppercase font-bold tracking-widest">Terhubung dengan Selat Sunda Creative:</p>
+        <div class="flex flex-wrap gap-2">
+          <a href="https://www.instagram.com/selatsunda.creative/" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 hover:bg-white hover:text-[#0f1d45] font-bold uppercase transition">Instagram</a>
+          <a href="https://www.youtube.com/@SelatSundaCreative" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 hover:bg-white hover:text-[#0f1d45] font-bold uppercase transition">YouTube</a>
+          <a href="https://wa.me/6287721014494" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-ssc-navy border border-white/20 hover:bg-white hover:text-[#0f1d45] font-bold uppercase transition">WhatsApp</a>
+        </div>
+      </div>
+    </section>
+
     <!-- PAGE 1: TALENT -->
-    <section id="page-talent" class="page-section space-y-6">
+    <section id="page-talent" class="page-section hidden space-y-6">
       <div class="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
           <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Database Kolaborasi</p>
           <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Talent Selat Sunda.</h2>
+          <p class="text-xs text-blue-200/80 mt-1">Klik kartu talent untuk membuka portofolio.</p>
         </div>
         <select id="filter-role" onchange="renderTalents()" class="bg-ssc-navy border border-white/20 rounded-lg px-3.5 py-2 text-sm font-semibold text-white">
           <option value="Semua">Semua Role</option>
@@ -219,15 +278,15 @@
       <div id="loan-feedback" class="hidden text-sm font-semibold text-white bg-ssc-navy border border-blue-400 rounded-lg p-3.5 text-center"></div>
     </section>
 
-    <!-- PAGE 4: ADMIN PANEL -->
+    <!-- PAGE 4: ADMIN PANEL (Hanya diakses lewat URL #admin) -->
     <section id="page-admin" class="page-section hidden space-y-6">
       <!-- Login Box -->
       <div id="admin-login-box" class="max-w-md mx-auto bg-ssc-navy border border-white/20 rounded-xl p-6 space-y-4">
         <div class="flex items-center gap-3">
           <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-8 w-auto logo-white" />
           <div>
-            <h2 class="text-lg font-black uppercase tracking-wide">Login Admin.</h2>
-            <p class="text-xs text-blue-200">Akses Owner &amp; Moderator</p>
+            <h2 class="text-lg font-black uppercase tracking-wide">Login Moderator.</h2>
+            <p class="text-xs text-blue-200">Akses Khusus Owner &amp; Moderator</p>
           </div>
         </div>
         <form onsubmit="handleLogin(event)" class="space-y-3">
@@ -287,6 +346,7 @@
                 <tr>
                   <th class="px-4 py-3">Kode</th>
                   <th class="px-4 py-3">Nama Alat</th>
+                  <th class="px-4 py-3">Kategori</th>
                   <th class="px-4 py-3">Status</th>
                   <th class="px-4 py-3">Aksi</th>
                 </tr>
@@ -298,7 +358,7 @@
 
         <!-- Tab 3: Kelola Talent -->
         <div id="admin-tab-manage-talent" class="admin-tab-panel hidden space-y-4">
-          <form onsubmit="addTalent(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-4 gap-3">
+          <form onsubmit="addTalent(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <input id="new-talent-name" required placeholder="Nama Lengkap" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <select id="new-talent-role" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
               <option>Director</option>
@@ -308,7 +368,8 @@
               <option>Soundman</option>
             </select>
             <input id="new-talent-contact" required placeholder="IG (@username) / WhatsApp" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg">+ Tambah Talent</button>
+            <input id="new-talent-portfolio" placeholder="Link Portofolio (https://...)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg py-2">+ Tambah Talent</button>
           </form>
           <div id="admin-talent-list" class="space-y-2"></div>
         </div>
@@ -327,7 +388,7 @@
 
   </main>
 
-  <!-- MODAL VERIFIKASI PENGEMBALIAN ALAT (KHUSUS ADMIN/MODERATOR) -->
+  <!-- MODAL VERIFIKASI PENGEMBALIAN ALAT -->
   <div id="return-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
       <div>
@@ -373,6 +434,47 @@
     </div>
   </div>
 
+  <!-- MODAL EDIT ALAT -->
+  <div id="edit-alat-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Inventaris</p>
+        <h3 class="text-lg font-black uppercase">Edit Alat.</h3>
+      </div>
+      <form onsubmit="submitEditEquipment(event)" class="space-y-3">
+        <input type="hidden" id="edit-alat-id" />
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Kode Alat</label>
+          <input id="edit-alat-code" required type="text" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Nama Alat</label>
+          <input id="edit-alat-name" required type="text" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Kategori</label>
+          <input id="edit-alat-cat" required type="text" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Status</label>
+          <select id="edit-alat-status" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="Ready">Ready</option>
+            <option value="Maintenance">Maintenance</option>
+            <option value="Tidak Tersedia">Tidak Tersedia</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Keterangan / Catatan</label>
+          <input id="edit-alat-note" type="text" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeEditEquipmentModal()" class="flex-1 py-2.5 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Batal</button>
+          <button id="edit-alat-btn" type="submit" class="flex-1 py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL EDIT TALENT -->
   <div id="edit-talent-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
@@ -399,6 +501,10 @@
         <div>
           <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Kontak (IG @username / WhatsApp)</label>
           <input id="edit-talent-contact" required type="text" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Link Portofolio</label>
+          <input id="edit-talent-portfolio" type="text" placeholder="https://..." class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
         <div class="flex gap-2 pt-2">
           <button type="button" onclick="closeEditTalentModal()" class="flex-1 py-2.5 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Batal</button>
