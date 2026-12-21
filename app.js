@@ -27,11 +27,18 @@ function handlePhotoPick(event, type) {
   }
 }
 
+// --- HELPER: NORMALISASI URL PORTOFOLIO ---
+function normalizeUrl(url) {
+  const clean = (url || "").trim();
+  if (!clean) return "";
+  if (/^https?:\/\//i.test(clean)) return clean;
+  return `https://${clean}`;
+}
+
 // --- HELPER: DETEKSI LINK INSTAGRAM ("@") ATAU WHATSAPP (ANGKA) ---
 function getTalentContactInfo(contact) {
   const clean = (contact || "").trim();
 
-  // Jika diawali "@" -> Instagram
   if (clean.startsWith("@")) {
     const username = clean.slice(1).trim().replace(/\s+/g, "");
     if (username) {
@@ -42,7 +49,6 @@ function getTalentContactInfo(contact) {
     }
   }
 
-  // Jika berisi nomor telepon/WA (minimal 8 digit angka)
   const digits = clean.replace(/[^0-9]/g, "");
   if (digits.length >= 8 && /^[\d+\-\s()]+$/.test(clean)) {
     let waNumber = digits;
@@ -106,14 +112,12 @@ function initDatePickers() {
   });
 }
 
-// Konversi "dd/mm/yyyy" -> "yyyy-mm-dd" untuk database Supabase
 function dmyToIso(dmyStr) {
   const parts = dmyStr.split("/");
   if (parts.length !== 3) return "";
   return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
 }
 
-// Konversi "yyyy-mm-dd" -> "dd/mm/yyyy" untuk tampilan di tabel Log Admin
 function isoToDmy(isoStr) {
   if (!isoStr) return "-";
   const parts = isoStr.split("-");
@@ -121,7 +125,7 @@ function isoToDmy(isoStr) {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-// --- HELPER: HITUNG SISA HARI / LEWAT HARI (FORMAT -day) ---
+// --- HELPER: HITUNG SISA HARI / LEWAT HARI ---
 function getRemainingDaysInfo(endDateStr) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -170,18 +174,29 @@ async function convertToWebPAndUpload(file, prefix) {
   return data.publicUrl;
 }
 
-// --- NAVIGASI ---
+// --- NAVIGASI & ROUTING HASH (#admin) ---
 function switchPage(page) {
+  const targetSection = document.getElementById(`page-${page}`);
+  if (!targetSection) return;
+
   document.querySelectorAll(".page-section").forEach(el => el.classList.add("hidden"));
-  document.getElementById(`page-${page}`).classList.remove("hidden");
+  targetSection.classList.remove("hidden");
 
   document.querySelectorAll(".nav-btn").forEach(btn => {
     btn.classList.remove("bg-white", "text-[#0f1d45]");
     btn.classList.add("bg-white/10", "text-white");
   });
+
   const activeBtn = document.getElementById(`nav-${page}`);
-  activeBtn.classList.remove("bg-white/10", "text-white");
-  activeBtn.classList.add("bg-white", "text-[#0f1d45]");
+  if (activeBtn) {
+    activeBtn.classList.remove("bg-white/10", "text-white");
+    activeBtn.classList.add("bg-white", "text-[#0f1d45]");
+  }
+
+  // Jaga URL tetap bersih saat keluar dari #admin
+  if (page !== "admin" && window.location.hash === "#admin") {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
 
   if (page === "talent") renderTalents();
   if (page === "alat") renderPublicEquipment();
@@ -192,7 +207,18 @@ function switchPage(page) {
   if (page === "admin") renderAdminView();
 }
 
-// --- HALAMAN TALENT ---
+function handleRouteFromUrl() {
+  const hash = window.location.hash.toLowerCase();
+  if (hash === "#admin") {
+    switchPage("admin");
+  } else {
+    switchPage("beranda");
+  }
+}
+
+window.addEventListener("hashchange", handleRouteFromUrl);
+
+// --- HALAMAN TALENT (KLIK -> LINK PORTOFOLIO) ---
 async function renderTalents() {
   const filter = document.getElementById("filter-role").value;
   const list = document.getElementById("talent-list");
@@ -207,16 +233,23 @@ async function renderTalents() {
   }
 
   list.innerHTML = data.map(t => {
-    const info = getTalentContactInfo(t.contact);
+    const contactInfo = getTalentContactInfo(t.contact);
+    const portfolioUrl = normalizeUrl(t.portfolio_url);
+    const targetUrl = portfolioUrl || contactInfo.url;
+    const badgeLabel = portfolioUrl ? "Lihat Portofolio ↗" : (contactInfo.url ? "Buka Kontak ↗" : "");
+
     const cardContent = `
-      <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">${t.role}</span>
+      <div class="flex items-center justify-between gap-2">
+        <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">${t.role}</span>
+        ${badgeLabel ? `<span class="text-[11px] font-bold text-blue-300">${badgeLabel}</span>` : ""}
+      </div>
       <h3 class="text-lg font-extrabold tracking-tight text-white">${t.name}</h3>
-      <p class="text-xs text-blue-200">Kontak: <span class="${info.url ? 'underline text-blue-300 font-semibold' : 'text-white font-semibold'}">${info.label}</span></p>
+      <p class="text-xs text-blue-200">Kontak: <span class="text-white font-semibold">${contactInfo.label}</span></p>
     `;
 
-    if (info.url) {
+    if (targetUrl) {
       return `
-        <a href="${info.url}" target="_blank" rel="noopener noreferrer" class="block bg-ssc-navy/70 border border-white/15 hover:border-white/50 hover:bg-ssc-navy transition rounded-xl p-5 space-y-2 cursor-pointer">
+        <a href="${targetUrl}" target="_blank" rel="noopener noreferrer" class="block bg-ssc-navy/70 border border-white/15 hover:border-white/50 hover:bg-ssc-navy transition rounded-xl p-5 space-y-2 cursor-pointer">
           ${cardContent}
         </a>
       `;
@@ -532,7 +565,7 @@ async function cancelApprovedLoan(loanId, equipmentId) {
   renderAdminEquipment();
 }
 
-// --- MODAL VERIFIKASI PENGEMBALIAN (ADMIN / MODERATOR) ---
+// --- MODAL VERIFIKASI PENGEMBALIAN ---
 function openReturnModal(loanId, equipmentId, equipmentName) {
   document.getElementById("return-loan-id").value = loanId;
   document.getElementById("return-equipment-id").value = equipmentId;
@@ -596,13 +629,15 @@ async function submitReturnVerification(e) {
   }
 }
 
-// --- ADMIN: KELOLA ALAT ---
+// --- ADMIN: KELOLA ALAT (STATUS, EDIT, HAPUS) ---
+let cachedEquipment = [];
+
 async function addEquipment(e) {
   e.preventDefault();
   const { error } = await sb.from("equipment").insert([{
-    code: document.getElementById("new-alat-code").value,
-    name: document.getElementById("new-alat-name").value,
-    category: document.getElementById("new-alat-cat").value,
+    code: document.getElementById("new-alat-code").value.trim(),
+    name: document.getElementById("new-alat-name").value.trim(),
+    category: document.getElementById("new-alat-cat").value.trim(),
     status: "Ready",
     note: "Ditambahkan oleh " + currentUser.username
   }]);
@@ -611,9 +646,57 @@ async function addEquipment(e) {
   renderAdminEquipment();
 }
 
-async function toggleEquipmentStatus(id, currentStatus) {
-  const nextStatus = currentStatus === "Ready" ? "Maintenance" : "Ready";
-  await sb.from("equipment").update({ status: nextStatus }).eq("id", id);
+async function setEquipmentStatus(id, status) {
+  const { error } = await sb.from("equipment").update({ status }).eq("id", id);
+  if (error) return alert("Gagal mengubah status alat: " + error.message);
+  renderAdminEquipment();
+}
+
+function openEditEquipmentModal(id) {
+  const item = cachedEquipment.find(e => e.id === id);
+  if (!item) return;
+
+  document.getElementById("edit-alat-id").value = item.id;
+  document.getElementById("edit-alat-code").value = item.code || "";
+  document.getElementById("edit-alat-name").value = item.name || "";
+  document.getElementById("edit-alat-cat").value = item.category || "";
+  document.getElementById("edit-alat-status").value = item.status || "Ready";
+  document.getElementById("edit-alat-note").value = item.note || "";
+  document.getElementById("edit-alat-modal").classList.remove("hidden");
+}
+
+function closeEditEquipmentModal() {
+  document.getElementById("edit-alat-modal").classList.add("hidden");
+}
+
+async function submitEditEquipment(e) {
+  e.preventDefault();
+  const btn = document.getElementById("edit-alat-btn");
+  const id = Number(document.getElementById("edit-alat-id").value);
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+
+  const { error } = await sb.from("equipment").update({
+    code: document.getElementById("edit-alat-code").value.trim(),
+    name: document.getElementById("edit-alat-name").value.trim(),
+    category: document.getElementById("edit-alat-cat").value.trim(),
+    status: document.getElementById("edit-alat-status").value,
+    note: document.getElementById("edit-alat-note").value.trim()
+  }).eq("id", id);
+
+  btn.disabled = false;
+  btn.textContent = "Simpan";
+
+  if (error) return alert("Gagal update alat: " + error.message);
+  closeEditEquipmentModal();
+  renderAdminEquipment();
+}
+
+async function deleteEquipment(id, name) {
+  if (!confirm(`Hapus alat "${name}" dari inventaris?`)) return;
+  const { error } = await sb.from("equipment").delete().eq("id", id);
+  if (error) return alert("Gagal menghapus alat: " + error.message);
   renderAdminEquipment();
 }
 
@@ -622,16 +705,37 @@ async function renderAdminEquipment() {
   const { data } = await sb.from("equipment").select("*").order("id", { ascending: true });
   if (!data) return;
 
-  tbody.innerHTML = data.map(e => `
-    <tr>
-      <td class="px-4 py-3 font-mono text-xs text-blue-200">${e.code}</td>
-      <td class="px-4 py-3 font-semibold">${e.name}</td>
-      <td class="px-4 py-3 text-xs font-bold uppercase">${e.status}</td>
-      <td class="px-4 py-3">
-        <button onclick="toggleEquipmentStatus(${e.id}, '${e.status}')" class="text-xs font-bold px-3 py-1 rounded border border-white/30 hover:bg-white hover:text-[#0f1d45] transition">Ubah Ready/Maint.</button>
-      </td>
-    </tr>
-  `).join("");
+  cachedEquipment = data;
+  tbody.innerHTML = data.map(e => {
+    const safeName = (e.name || "").replace(/'/g, "");
+    const statusBadge = e.status === "Ready"
+      ? "bg-white text-[#0f1d45]"
+      : (e.status === "Maintenance"
+          ? "bg-amber-500/20 text-amber-200 border border-amber-400/30"
+          : "bg-white/10 text-blue-200 border border-white/25");
+
+    return `
+      <tr>
+        <td class="px-4 py-3 font-mono text-xs text-blue-200">${e.code}</td>
+        <td class="px-4 py-3 font-semibold text-white">
+          <div>${e.name}</div>
+          ${e.note ? `<div class="text-[11px] font-normal text-blue-200/70">${e.note}</div>` : ""}
+        </td>
+        <td class="px-4 py-3 text-xs text-blue-100/80">${e.category}</td>
+        <td class="px-4 py-3">
+          <span class="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${statusBadge}">${e.status}</span>
+        </td>
+        <td class="px-4 py-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="setEquipmentStatus(${e.id}, 'Ready')" class="text-xs font-bold px-2.5 py-1 rounded ${e.status === 'Ready' ? 'bg-white text-[#0f1d45]' : 'border border-white/30 text-white hover:bg-white hover:text-[#0f1d45]'} transition">Ready</button>
+            <button onclick="setEquipmentStatus(${e.id}, 'Maintenance')" class="text-xs font-bold px-2.5 py-1 rounded ${e.status === 'Maintenance' ? 'bg-amber-500 text-black' : 'border border-amber-400/40 text-amber-200 hover:bg-amber-500 hover:text-black'} transition">Maint.</button>
+            <button onclick="openEditEquipmentModal(${e.id})" class="text-xs font-bold text-blue-300 hover:underline ml-1">Edit</button>
+            <button onclick="deleteEquipment(${e.id}, '${safeName}')" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
 }
 
 // --- ADMIN: KELOLA TALENT ---
@@ -642,7 +746,8 @@ async function addTalent(e) {
   const { error } = await sb.from("talents").insert([{
     name: document.getElementById("new-talent-name").value.trim(),
     role: document.getElementById("new-talent-role").value,
-    contact: document.getElementById("new-talent-contact").value.trim()
+    contact: document.getElementById("new-talent-contact").value.trim(),
+    portfolio_url: normalizeUrl(document.getElementById("new-talent-portfolio").value)
   }]);
   if (error) return alert(error.message);
   e.target.reset();
@@ -657,6 +762,7 @@ function openEditTalentModal(id) {
   document.getElementById("edit-talent-name").value = t.name;
   document.getElementById("edit-talent-role").value = t.role;
   document.getElementById("edit-talent-contact").value = t.contact;
+  document.getElementById("edit-talent-portfolio").value = t.portfolio_url || "";
   document.getElementById("edit-talent-modal").classList.remove("hidden");
 }
 
@@ -675,7 +781,8 @@ async function submitEditTalent(e) {
   const { error } = await sb.from("talents").update({
     name: document.getElementById("edit-talent-name").value.trim(),
     role: document.getElementById("edit-talent-role").value,
-    contact: document.getElementById("edit-talent-contact").value.trim()
+    contact: document.getElementById("edit-talent-contact").value.trim(),
+    portfolio_url: normalizeUrl(document.getElementById("edit-talent-portfolio").value)
   }).eq("id", id);
 
   btn.disabled = false;
@@ -698,15 +805,27 @@ async function renderAdminTalents() {
   if (!data) return;
 
   cachedTalents = data;
-  container.innerHTML = data.map(t => `
-    <div class="flex flex-wrap items-center justify-between gap-2 bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
-      <div><strong>${t.name}</strong> <span class="text-blue-200 text-xs font-bold uppercase ml-2">${t.role}</span> <span class="text-xs ml-2">${formatTalentContact(t.contact)}</span></div>
-      <div class="flex items-center gap-3">
-        <button onclick="openEditTalentModal(${t.id})" class="text-xs font-bold text-blue-300 hover:underline">Edit</button>
-        <button onclick="deleteTalent(${t.id})" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+  container.innerHTML = data.map(t => {
+    const pUrl = normalizeUrl(t.portfolio_url);
+    const portfolioHtml = pUrl
+      ? `<a href="${pUrl}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-emerald-300 underline hover:text-white ml-2">Portofolio ↗</a>`
+      : `<span class="text-[11px] text-white/40 ml-2">(Belum ada link portofolio)</span>`;
+
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
+        <div>
+          <strong>${t.name}</strong>
+          <span class="text-blue-200 text-xs font-bold uppercase ml-2">${t.role}</span>
+          <span class="text-xs ml-2">${formatTalentContact(t.contact)}</span>
+          ${portfolioHtml}
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="openEditTalentModal(${t.id})" class="text-xs font-bold text-blue-300 hover:underline">Edit</button>
+          <button onclick="deleteTalent(${t.id})" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+        </div>
       </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 // --- OWNER: KELOLA MODERATOR ---
@@ -781,5 +900,5 @@ async function renderAdminUsers() {
   `).join("");
 }
 
-// Load awal
-renderTalents();
+// Load awal sesuai URL
+handleRouteFromUrl();
