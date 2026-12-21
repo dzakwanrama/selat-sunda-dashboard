@@ -1,5 +1,5 @@
 // === KONFIGURASI SUPABASE ===
-const SUPABASE_URL = "https://elnyetezemihrwgxohnw.supabase.co";
+const SUPABASE_URL = "https://elryetezemihnwgxxhnw.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdSO8HmYuyA_7duWutwk";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
