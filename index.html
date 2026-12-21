@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Selat Sunda Creative — Talent & Inventaris</title>
+  <title>Selat Sunda Creative — Komunitas, Talent &amp; Inventaris</title>
   <link rel="icon" type="image/png" href="Logo_Selat Sunda Creative_Hitam.png" />
   <link rel="apple-touch-icon" href="Logo_Selat Sunda Creative_Hitam.png" />
   <script src="https://cdn.tailwindcss.com"></script>
@@ -91,7 +91,7 @@
 </head>
 <body class="bg-ssc-black text-white min-h-screen font-ssc flex flex-col">
 
-  <!-- Navbar Publik (Tanpa tombol Admin) -->
+  <!-- Navbar Publik (Tanpa tombol Admin / Login) -->
   <header class="bg-ssc-navy border-b border-white/10 sticky top-0 z-30 shadow-lg">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3 cursor-pointer" onclick="switchPage('beranda')">
@@ -113,7 +113,7 @@
 
   <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
 
-    <!-- PAGE 0: BERANDA / INTRO -->
+    <!-- PAGE 0: BERANDA / INTRO (Tampil pertama kali saat dibuka) -->
     <section id="page-beranda" class="page-section space-y-10 py-4 sm:py-8">
       <div class="bg-ssc-navy/70 border border-white/15 rounded-2xl p-6 sm:p-10 space-y-6 shadow-2xl">
         <div class="space-y-3 max-w-3xl">
@@ -122,7 +122,7 @@
             Selat Sunda Creative.
           </h2>
           <p class="text-sm sm:text-base text-blue-100/90 leading-relaxed">
-            Ruang Utama Komunitas <strong>Selat Sunda Creative</strong>. Tempat bertukar pikiran, berjejaring, dan berkolaborasi untuk menciptakan sebuah karya seni. Melalui portal ini, kamu dapat menjelajahi daftar talent dan portofolionya, memantau ketersediaan alat secara realtime, serta mengajukan peminjaman inventaris produksi.
+            Ruang Utama Komunitas <strong>Selat Sunda Creative</strong>. Tempat bertukar pikiran, berjejaring, dan berkolaborasi untuk menciptakan sebuah karya seni. Melalui portal ini, kamu bisa mengenal daftar talent beserta portofolionya, memantau status alat produksi secara realtime, dan mengajukan peminjaman inventaris.
           </p>
         </div>
 
@@ -139,24 +139,24 @@
         </div>
       </div>
 
-      <!-- Highlight Menu -->
+      <!-- Ringkasan Fitur Portal -->
       <div class="grid md:grid-cols-3 gap-4">
         <button onclick="switchPage('talent')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
           <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">01 • Kolaborasi</span>
           <h3 class="text-lg font-extrabold uppercase tracking-tight">Database Talent</h3>
-          <p class="text-xs text-blue-100/75 leading-relaxed">Temukan Director, Produser, Editor, Videografer, dan Soundman. Klik kartu talent untuk langsung membuka link portofolionya.</p>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Temukan Director, Produser, Editor, Videografer, dan Soundman. Klik kartu talent untuk langsung menuju link portofolionya.</p>
         </button>
 
         <button onclick="switchPage('alat')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
           <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">02 • Realtime</span>
           <h3 class="text-lg font-extrabold uppercase tracking-tight">Status Inventaris</h3>
-          <p class="text-xs text-blue-100/75 leading-relaxed">Cek ketersediaan alat yang Ready, sedang dipinjam, atau dalam status Maintenance beserta estimasi waktu pengembalian.</p>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Cek ketersediaan alat yang Ready, Tidak Tersedia, atau dalam Maintenance beserta sisa waktu peminjaman.</p>
         </button>
 
         <button onclick="switchPage('pinjam')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
           <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">03 • Peminjaman</span>
           <h3 class="text-lg font-extrabold uppercase tracking-tight">Form Pinjam Alat</h3>
-          <p class="text-xs text-blue-100/75 leading-relaxed">Ajukan peminjaman alat yang berstatus Ready lengkap dengan tanggal pinjam-kembali dan foto dokumentasi kondisi alat.</p>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Ajukan peminjaman alat berstatus Ready lengkap dengan pilihan tanggal dan unggah foto dokumentasi kondisi alat.</p>
         </button>
       </div>
 
@@ -177,7 +177,7 @@
         <div>
           <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Database Kolaborasi</p>
           <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Talent Selat Sunda.</h2>
-          <p class="text-xs text-blue-200/80 mt-1">Klik kartu talent untuk membuka portofolio.</p>
+          <p class="text-xs text-blue-200/80 mt-1">Klik kartu talent untuk membuka link portofolio atau kontaknya.</p>
         </div>
         <select id="filter-role" onchange="renderTalents()" class="bg-ssc-navy border border-white/20 rounded-lg px-3.5 py-2 text-sm font-semibold text-white">
           <option value="Semua">Semua Role</option>
@@ -278,7 +278,7 @@
       <div id="loan-feedback" class="hidden text-sm font-semibold text-white bg-ssc-navy border border-blue-400 rounded-lg p-3.5 text-center"></div>
     </section>
 
-    <!-- PAGE 4: ADMIN PANEL (Hanya diakses lewat URL #admin) -->
+    <!-- PAGE 4: PANEL MODERATOR (Hanya tampil jika diakses via URL hash khusus) -->
     <section id="page-admin" class="page-section hidden space-y-6">
       <!-- Login Box -->
       <div id="admin-login-box" class="max-w-md mx-auto bg-ssc-navy border border-white/20 rounded-xl p-6 space-y-4">
@@ -290,14 +290,14 @@
           </div>
         </div>
         <form onsubmit="handleLogin(event)" class="space-y-3">
-          <input id="login-user" required type="text" placeholder="Username" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
-          <input id="login-pass" required type="password" placeholder="Password" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
+          <input id="login-user" required type="text" autocomplete="username" placeholder="Username" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
+          <input id="login-pass" required type="password" autocomplete="current-password" placeholder="Password" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
           <button type="submit" class="w-full bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase tracking-wider py-2.5 rounded-lg text-sm transition">Masuk</button>
         </form>
         <p id="login-error" class="hidden text-xs font-semibold text-rose-300"></p>
       </div>
 
-      <!-- Admin Dashboard -->
+      <!-- Dashboard -->
       <div id="admin-dashboard" class="hidden space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3 bg-ssc-navy border border-white/20 rounded-xl p-4">
           <div>
@@ -338,7 +338,7 @@
             <input id="new-alat-code" required placeholder="Kode (cth: CAM-02)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-alat-name" required placeholder="Nama Alat" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-alat-cat" required placeholder="Kategori" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg">+ Tambah Alat</button>
+            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg py-2">+ Tambah Alat</button>
           </form>
           <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
             <table class="w-full text-sm text-left">
@@ -368,7 +368,7 @@
               <option>Soundman</option>
             </select>
             <input id="new-talent-contact" required placeholder="IG (@username) / WhatsApp" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <input id="new-talent-portfolio" placeholder="Link Portofolio (https://...)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+            <input id="new-talent-portfolio" type="text" placeholder="Link Portofolio (https://...)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg py-2">+ Tambah Talent</button>
           </form>
           <div id="admin-talent-list" class="space-y-2"></div>
@@ -379,7 +379,7 @@
           <form onsubmit="addModerator(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-3 gap-3">
             <input id="new-mod-user" required placeholder="Username Moderator baru" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-mod-pass" required type="password" placeholder="Password" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg">+ Buat Moderator</button>
+            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg py-2">+ Buat Moderator</button>
           </form>
           <div id="admin-user-list" class="space-y-2"></div>
         </div>
@@ -389,7 +389,7 @@
   </main>
 
   <!-- MODAL VERIFIKASI PENGEMBALIAN ALAT -->
-  <div id="return-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div id="return-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
       <div>
         <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Verifikasi Pengembalian</p>
@@ -435,7 +435,7 @@
   </div>
 
   <!-- MODAL EDIT ALAT -->
-  <div id="edit-alat-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div id="edit-alat-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
       <div>
         <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Inventaris</p>
@@ -459,8 +459,8 @@
           <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Status</label>
           <select id="edit-alat-status" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
             <option value="Ready">Ready</option>
-            <option value="Maintenance">Maintenance</option>
             <option value="Tidak Tersedia">Tidak Tersedia</option>
+            <option value="Maintenance">Maintenance</option>
           </select>
         </div>
         <div>
@@ -476,7 +476,7 @@
   </div>
 
   <!-- MODAL EDIT TALENT -->
-  <div id="edit-talent-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div id="edit-talent-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
       <div>
         <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Data</p>
@@ -515,7 +515,7 @@
   </div>
 
   <!-- MODAL EDIT MODERATOR -->
-  <div id="edit-user-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div id="edit-user-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
       <div>
         <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Akun</p>
@@ -549,6 +549,7 @@
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <!-- Parameter ?v=3 memaksa browser memuat versi terbaru app.js -->
+  <script src="app.js?v=3"></script>
 </body>
 </html>
