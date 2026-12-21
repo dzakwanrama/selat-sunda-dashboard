@@ -1,10 +1,44 @@
+```javascript
 // === KONFIGURASI SUPABASE ===
-const SUPABASE_URL = "https://elryetezemihnwgxxhnw.supabase.co";
+const SUPABASE_URL = "https://elnyetezemihrwgxohnw.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdSO8HmYuyA_7duWutwk";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = JSON.parse(sessionStorage.getItem("ssc_user") || "null");
+
+// --- HELPER: SIMPAN FOTO DARI KAMERA / GALERI ---
+let selectedBeforePhoto = null;
+let selectedAfterPhoto = null;
+
+function handlePhotoPick(event, type) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (type === "before") {
+    selectedBeforePhoto = file;
+    const label = document.getElementById("loan-photo-before-name");
+    label.textContent = `Foto terpilih: ${file.name}`;
+    label.classList.remove("hidden");
+  } else if (type === "after") {
+    selectedAfterPhoto = file;
+    const label = document.getElementById("return-photo-after-name");
+    label.textContent = `Foto terpilih: ${file.name}`;
+    label.classList.remove("hidden");
+  }
+}
+
+// --- HELPER: AUTO-LINK INSTAGRAM JIKA DIAWALI "@" ---
+function formatTalentContact(contact) {
+  const clean = (contact || "").trim();
+  if (clean.startsWith("@")) {
+    const username = clean.slice(1).trim().replace(/\s+/g, "");
+    if (username) {
+      return `<a href="https://instagram.com/${username}" target="_blank" rel="noopener noreferrer" class="underline text-blue-300 hover:text-white font-semibold">@${username}</a>`;
+    }
+  }
+  return `<span class="text-white font-semibold">${clean}</span>`;
+}
 
 // --- HELPER: INISIALISASI KALENDER dd/mm/yyyy (±5 TAHUN) ---
 let fpStart = null;
@@ -150,7 +184,7 @@ async function renderTalents() {
     <div class="bg-ssc-navy/70 border border-white/15 hover:border-white/40 transition rounded-xl p-5 space-y-2">
       <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">${t.role}</span>
       <h3 class="text-lg font-extrabold tracking-tight text-white">${t.name}</h3>
-      <p class="text-xs text-blue-200">Kontak: <span class="text-white font-semibold">${t.contact}</span></p>
+      <p class="text-xs text-blue-200">Kontak: ${formatTalentContact(t.contact)}</p>
     </div>
   `).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
 }
@@ -221,7 +255,7 @@ async function submitLoanRequest(e) {
   const select = document.getElementById("loan-item");
   const equipmentId = Number(select.value);
   const equipmentName = select.options[select.selectedIndex]?.dataset?.name || "";
-  const photoFile = document.getElementById("loan-photo-before").files[0];
+  const photoFile = selectedBeforePhoto;
 
   const startRaw = document.getElementById("loan-start").value;
   const endRaw = document.getElementById("loan-end").value;
@@ -233,7 +267,7 @@ async function submitLoanRequest(e) {
   if (new Date(endIso) < new Date(startIso)) {
     return alert("Tanggal kembali tidak boleh lebih awal dari tanggal pinjam!");
   }
-  if (!photoFile) return alert("Wajib mengunggah foto kondisi alat sebelum dipinjam.");
+  if (!photoFile) return alert("Wajib mengambil atau memilih foto kondisi alat sebelum dipinjam.");
 
   btn.disabled = true;
   btn.textContent = "Mengompres WebP & Mengirim...";
@@ -256,6 +290,11 @@ async function submitLoanRequest(e) {
     if (error) throw new Error(error.message);
 
     e.target.reset();
+    selectedBeforePhoto = null;
+    document.getElementById("loan-photo-camera").value = "";
+    document.getElementById("loan-photo-gallery").value = "";
+    document.getElementById("loan-photo-before-name").classList.add("hidden");
+
     if (fpStart && fpEnd) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -460,7 +499,10 @@ function openReturnModal(loanId, equipmentId, equipmentName) {
   document.getElementById("return-receiver-name").textContent = `${currentUser.username} (${currentUser.role})`;
   document.getElementById("return-condition").value = "Aman";
   document.getElementById("return-note").value = "";
-  document.getElementById("return-photo-after").value = "";
+  selectedAfterPhoto = null;
+  document.getElementById("return-photo-camera").value = "";
+  document.getElementById("return-photo-gallery").value = "";
+  document.getElementById("return-photo-after-name").classList.add("hidden");
   document.getElementById("return-modal").classList.remove("hidden");
 }
 
@@ -475,9 +517,9 @@ async function submitReturnVerification(e) {
   const equipmentId = Number(document.getElementById("return-equipment-id").value);
   const condition = document.getElementById("return-condition").value;
   const note = document.getElementById("return-note").value.trim();
-  const photoFile = document.getElementById("return-photo-after").files[0];
+  const photoFile = selectedAfterPhoto;
 
-  if (!photoFile) return alert("Wajib upload foto kondisi sesudah kembali.");
+  if (!photoFile) return alert("Wajib mengambil atau memilih foto kondisi sesudah kembali.");
 
   btn.disabled = true;
   btn.textContent = "Menyimpan...";
@@ -557,7 +599,7 @@ async function addTalent(e) {
   const { error } = await sb.from("talents").insert([{
     name: document.getElementById("new-talent-name").value,
     role: document.getElementById("new-talent-role").value,
-    contact: document.getElementById("new-talent-contact").value
+    contact: document.getElementById("new-talent-contact").value.trim()
   }]);
   if (error) return alert(error.message);
   e.target.reset();
@@ -576,7 +618,7 @@ async function renderAdminTalents() {
 
   container.innerHTML = data.map(t => `
     <div class="flex items-center justify-between bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
-      <div><strong>${t.name}</strong> <span class="text-blue-200 text-xs font-bold uppercase ml-2">${t.role}</span> <span class="text-white/70 text-xs ml-2">${t.contact}</span></div>
+      <div><strong>${t.name}</strong> <span class="text-blue-200 text-xs font-bold uppercase ml-2">${t.role}</span> <span class="text-xs ml-2">${formatTalentContact(t.contact)}</span></div>
       <button onclick="deleteTalent(${t.id})" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
     </div>
   `).join("");
