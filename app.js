@@ -206,7 +206,7 @@ async function renderTalents() {
     return;
   }
 
- list.innerHTML = data.map(t => {
+  list.innerHTML = data.map(t => {
     const info = getTalentContactInfo(t.contact);
     const cardContent = `
       <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">${t.role}</span>
@@ -228,6 +228,7 @@ async function renderTalents() {
       </div>
     `;
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
+}
 
 // --- HALAMAN STATUS ALAT (PUBLIK) ---
 async function renderPublicEquipment() {
