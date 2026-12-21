@@ -634,10 +634,12 @@ async function renderAdminEquipment() {
 }
 
 // --- ADMIN: KELOLA TALENT ---
+let cachedTalents = [];
+
 async function addTalent(e) {
   e.preventDefault();
   const { error } = await sb.from("talents").insert([{
-    name: document.getElementById("new-talent-name").value,
+    name: document.getElementById("new-talent-name").value.trim(),
     role: document.getElementById("new-talent-role").value,
     contact: document.getElementById("new-talent-contact").value.trim()
   }]);
@@ -646,7 +648,45 @@ async function addTalent(e) {
   renderAdminTalents();
 }
 
+function openEditTalentModal(id) {
+  const t = cachedTalents.find(item => item.id === id);
+  if (!t) return;
+
+  document.getElementById("edit-talent-id").value = t.id;
+  document.getElementById("edit-talent-name").value = t.name;
+  document.getElementById("edit-talent-role").value = t.role;
+  document.getElementById("edit-talent-contact").value = t.contact;
+  document.getElementById("edit-talent-modal").classList.remove("hidden");
+}
+
+function closeEditTalentModal() {
+  document.getElementById("edit-talent-modal").classList.add("hidden");
+}
+
+async function submitEditTalent(e) {
+  e.preventDefault();
+  const btn = document.getElementById("edit-talent-btn");
+  const id = Number(document.getElementById("edit-talent-id").value);
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+
+  const { error } = await sb.from("talents").update({
+    name: document.getElementById("edit-talent-name").value.trim(),
+    role: document.getElementById("edit-talent-role").value,
+    contact: document.getElementById("edit-talent-contact").value.trim()
+  }).eq("id", id);
+
+  btn.disabled = false;
+  btn.textContent = "Simpan";
+
+  if (error) return alert("Gagal update talent: " + error.message);
+  closeEditTalentModal();
+  renderAdminTalents();
+}
+
 async function deleteTalent(id) {
+  if (!confirm("Hapus talent ini?")) return;
   await sb.from("talents").delete().eq("id", id);
   renderAdminTalents();
 }
@@ -656,10 +696,14 @@ async function renderAdminTalents() {
   const { data } = await sb.from("talents").select("*").order("id", { ascending: false });
   if (!data) return;
 
+  cachedTalents = data;
   container.innerHTML = data.map(t => `
-    <div class="flex items-center justify-between bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
       <div><strong>${t.name}</strong> <span class="text-blue-200 text-xs font-bold uppercase ml-2">${t.role}</span> <span class="text-xs ml-2">${formatTalentContact(t.contact)}</span></div>
-      <button onclick="deleteTalent(${t.id})" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+      <div class="flex items-center gap-3">
+        <button onclick="openEditTalentModal(${t.id})" class="text-xs font-bold text-blue-300 hover:underline">Edit</button>
+        <button onclick="deleteTalent(${t.id})" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+      </div>
     </div>
   `).join("");
 }
@@ -677,8 +721,43 @@ async function addModerator(e) {
   renderAdminUsers();
 }
 
+function openEditUserModal(username) {
+  document.getElementById("edit-mod-old-user").value = username;
+  document.getElementById("edit-mod-user").value = username;
+  document.getElementById("edit-mod-pass").value = "";
+  document.getElementById("edit-user-modal").classList.remove("hidden");
+}
+
+function closeEditUserModal() {
+  document.getElementById("edit-user-modal").classList.add("hidden");
+}
+
+async function submitEditModerator(e) {
+  e.preventDefault();
+  const btn = document.getElementById("edit-mod-btn");
+  const oldUsername = document.getElementById("edit-mod-old-user").value;
+  const newUsername = document.getElementById("edit-mod-user").value.trim();
+  const newPassword = document.getElementById("edit-mod-pass").value;
+
+  const payload = { username: newUsername };
+  if (newPassword) payload.password = newPassword;
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+
+  const { error } = await sb.from("users").update(payload).eq("username", oldUsername);
+
+  btn.disabled = false;
+  btn.textContent = "Simpan";
+
+  if (error) return alert("Gagal update moderator: username mungkin sudah dipakai.");
+  closeEditUserModal();
+  renderAdminUsers();
+}
+
 async function deleteUser(username) {
   if (username === "owner") return;
+  if (!confirm(`Hapus akun moderator "${username}"?`)) return;
   await sb.from("users").delete().eq("username", username);
   renderAdminUsers();
 }
@@ -689,9 +768,14 @@ async function renderAdminUsers() {
   if (!data) return;
 
   container.innerHTML = data.map(u => `
-    <div class="flex items-center justify-between bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
       <div><strong>${u.username}</strong> <span class="text-[10px] font-bold uppercase ml-2 px-2 py-0.5 rounded bg-white text-[#0f1d45]">${u.role}</span></div>
-      ${u.role !== "Owner" ? `<button onclick="deleteUser('${u.username}')" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>` : `<span class="text-xs text-blue-200">Utama</span>`}
+      ${u.role !== "Owner"
+        ? `<div class="flex items-center gap-3">
+             <button onclick="openEditUserModal('${u.username}')" class="text-xs font-bold text-blue-300 hover:underline">Edit</button>
+             <button onclick="deleteUser('${u.username}')" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+           </div>`
+        : `<span class="text-xs text-blue-200">Utama</span>`}
     </div>
   `).join("");
 }
