@@ -27,16 +27,43 @@ function handlePhotoPick(event, type) {
   }
 }
 
-// --- HELPER: AUTO-LINK INSTAGRAM JIKA DIAWALI "@" ---
-function formatTalentContact(contact) {
+// --- HELPER: DETEKSI LINK INSTAGRAM ("@") ATAU WHATSAPP (ANGKA) ---
+function getTalentContactInfo(contact) {
   const clean = (contact || "").trim();
+
+  // Jika diawali "@" -> Instagram
   if (clean.startsWith("@")) {
     const username = clean.slice(1).trim().replace(/\s+/g, "");
     if (username) {
-      return `<a href="https://instagram.com/${username}" target="_blank" rel="noopener noreferrer" class="underline text-blue-300 hover:text-white font-semibold">@${username}</a>`;
+      return {
+        label: `@${username}`,
+        url: `https://instagram.com/${username}`
+      };
     }
   }
-  return `<span class="text-white font-semibold">${clean}</span>`;
+
+  // Jika berisi nomor telepon/WA (minimal 8 digit angka)
+  const digits = clean.replace(/[^0-9]/g, "");
+  if (digits.length >= 8 && /^[\d+\-\s()]+$/.test(clean)) {
+    let waNumber = digits;
+    if (waNumber.startsWith("0")) {
+      waNumber = "62" + waNumber.slice(1);
+    }
+    return {
+      label: clean,
+      url: `https://wa.me/${waNumber}`
+    };
+  }
+
+  return { label: clean, url: null };
+}
+
+function formatTalentContact(contact) {
+  const info = getTalentContactInfo(contact);
+  if (info.url) {
+    return `<a href="${info.url}" target="_blank" rel="noopener noreferrer" class="underline text-blue-300 hover:text-white font-semibold">${info.label}</a>`;
+  }
+  return `<span class="text-white font-semibold">${info.label}</span>`;
 }
 
 // --- HELPER: INISIALISASI KALENDER dd/mm/yyyy (±5 TAHUN) ---
@@ -179,14 +206,28 @@ async function renderTalents() {
     return;
   }
 
-  list.innerHTML = data.map(t => `
-    <div class="bg-ssc-navy/70 border border-white/15 hover:border-white/40 transition rounded-xl p-5 space-y-2">
+ list.innerHTML = data.map(t => {
+    const info = getTalentContactInfo(t.contact);
+    const cardContent = `
       <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">${t.role}</span>
       <h3 class="text-lg font-extrabold tracking-tight text-white">${t.name}</h3>
-      <p class="text-xs text-blue-200">Kontak: ${formatTalentContact(t.contact)}</p>
-    </div>
-  `).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
-}
+      <p class="text-xs text-blue-200">Kontak: <span class="${info.url ? 'underline text-blue-300 font-semibold' : 'text-white font-semibold'}">${info.label}</span></p>
+    `;
+
+    if (info.url) {
+      return `
+        <a href="${info.url}" target="_blank" rel="noopener noreferrer" class="block bg-ssc-navy/70 border border-white/15 hover:border-white/50 hover:bg-ssc-navy transition rounded-xl p-5 space-y-2 cursor-pointer">
+          ${cardContent}
+        </a>
+      `;
+    }
+
+    return `
+      <div class="bg-ssc-navy/70 border border-white/15 rounded-xl p-5 space-y-2">
+        ${cardContent}
+      </div>
+    `;
+  }).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
 
 // --- HALAMAN STATUS ALAT (PUBLIK) ---
 async function renderPublicEquipment() {
