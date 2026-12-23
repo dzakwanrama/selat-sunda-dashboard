@@ -91,7 +91,7 @@
 </head>
 <body class="bg-ssc-black text-white min-h-screen font-ssc flex flex-col">
 
-  <!-- Navbar Publik (Tanpa tombol Admin / Login) -->
+  <!-- Navbar Publik (Tanpa tombol Admin / Login / Ambil Mandiri) -->
   <header class="bg-ssc-navy border-b border-white/10 sticky top-0 z-30 shadow-lg">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3 cursor-pointer" onclick="switchPage('beranda')">
@@ -113,7 +113,7 @@
 
   <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
 
-    <!-- PAGE 0: BERANDA / INTRO (Tampil pertama kali saat dibuka) -->
+    <!-- PAGE 0: BERANDA -->
     <section id="page-beranda" class="page-section space-y-10 py-4 sm:py-8">
       <div class="bg-ssc-navy/70 border border-white/15 rounded-2xl p-6 sm:p-10 space-y-6 shadow-2xl">
         <div class="space-y-3 max-w-3xl">
@@ -139,12 +139,11 @@
         </div>
       </div>
 
-      <!-- Ringkasan Fitur Portal -->
       <div class="grid md:grid-cols-3 gap-4">
         <button onclick="switchPage('talent')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
           <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">01 • Kolaborasi</span>
           <h3 class="text-lg font-extrabold uppercase tracking-tight">Database Talent</h3>
-          <p class="text-xs text-blue-100/75 leading-relaxed">Temukan Director, Produser, Editor, Videografer, dan Soundman. Klik kartu talent untuk langsung menuju link portofolionya.</p>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Temukan berbagai role kreatif. Klik kartu talent untuk langsung menuju link portofolio atau kontaknya.</p>
         </button>
 
         <button onclick="switchPage('alat')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
@@ -156,11 +155,10 @@
         <button onclick="switchPage('pinjam')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
           <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">03 • Peminjaman</span>
           <h3 class="text-lg font-extrabold uppercase tracking-tight">Form Pinjam Alat</h3>
-          <p class="text-xs text-blue-100/75 leading-relaxed">Ajukan peminjaman alat berstatus Ready lengkap dengan pilihan tanggal dan unggah foto dokumentasi kondisi alat.</p>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Pilih satu atau banyak alat Ready sekaligus dalam satu pengajuan. Foto kondisi diambil saat serah terima setelah disetujui.</p>
         </button>
       </div>
 
-      <!-- Kanal Komunitas -->
       <div class="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs">
         <p class="text-blue-200/80 uppercase font-bold tracking-widest">Terhubung dengan Selat Sunda Creative:</p>
         <div class="flex flex-wrap gap-2">
@@ -181,11 +179,6 @@
         </div>
         <select id="filter-role" onchange="renderTalents()" class="bg-ssc-navy border border-white/20 rounded-lg px-3.5 py-2 text-sm font-semibold text-white">
           <option value="Semua">Semua Role</option>
-          <option value="Director">Director</option>
-          <option value="Produser">Produser</option>
-          <option value="Editor">Editor</option>
-          <option value="Videografer">Videografer</option>
-          <option value="Soundman">Soundman</option>
         </select>
       </div>
       <div id="talent-list" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -206,6 +199,7 @@
           <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">Maintenance</span>
         </div>
       </div>
+      <div id="public-alat-warning" class="hidden text-xs font-semibold text-amber-200 bg-amber-500/15 border border-amber-400/30 rounded-lg px-4 py-2.5"></div>
       <div class="overflow-x-auto bg-ssc-navy/60 border border-white/15 rounded-xl">
         <table class="w-full text-sm text-left">
           <thead class="bg-ssc-navy text-blue-200 uppercase text-xs tracking-wider border-b border-white/15">
@@ -222,12 +216,12 @@
       </div>
     </section>
 
-    <!-- PAGE 3: FORM PINJAM ALAT (PUBLIK) -->
+    <!-- PAGE 3: FORM PINJAM ALAT (PUBLIK MULTI ALAT, TANPA FOTO) -->
     <section id="page-pinjam" class="page-section hidden max-w-2xl mx-auto space-y-6">
       <div class="border-b border-white/10 pb-4">
         <p class="text-xs font-bold uppercase tracking-[0.2em] text-blue-300 mb-1">Formulir Peminjaman</p>
         <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Pinjam Alat.</h2>
-        <p class="text-sm text-white/70 mt-1">Hanya alat berstatus <strong class="text-white">READY</strong> yang dapat dipilih. Foto kondisi akan otomatis dikompres ke format <strong>WebP</strong>.</p>
+        <p class="text-sm text-white/70 mt-1">Kamu bisa memilih <strong class="text-white">lebih dari satu alat READY</strong> sekaligus. Pengambilan &amp; pengembalian berlaku barengan dalam satu pengajuan.</p>
       </div>
       <form onsubmit="submitLoanRequest(event)" class="bg-ssc-navy/60 border border-white/15 rounded-xl p-6 space-y-4">
         <div class="grid sm:grid-cols-2 gap-4">
@@ -240,9 +234,15 @@
             <input id="loan-phone" required type="text" placeholder="0812xxxxxxxx" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none" />
           </div>
         </div>
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Pilih Alat (Ready)</label>
-          <select id="loan-item" required class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none"></select>
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-blue-200">Pilih Alat Ready (Bisa Lebih dari Satu)</label>
+            <span id="loan-selected-count" class="text-[11px] font-bold px-2 py-0.5 rounded bg-blue-500/20 border border-blue-400/30 text-blue-200">0 alat dipilih</span>
+          </div>
+          <input id="loan-item-search" type="text" oninput="filterLoanCheckboxes()" placeholder="Cari kode, nama alat, atau kategori..." class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-xs text-white focus:border-blue-400 outline-none" />
+          <div id="loan-items-container" class="max-h-64 overflow-y-auto bg-ssc-black/60 border border-white/15 rounded-lg p-2.5 space-y-1.5">
+            <p class="text-xs text-white/60 p-2">Memuat daftar alat ready...</p>
+          </div>
         </div>
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
@@ -255,30 +255,50 @@
           </div>
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-2">Foto Kondisi Alat Sebelum Dipinjam (Wajib)</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="document.getElementById('loan-photo-camera').click()" class="py-2.5 px-3 rounded-lg bg-white text-[#0f1d45] font-bold text-xs uppercase hover:bg-blue-100 transition">
-              Buka Kamera HP
-            </button>
-            <button type="button" onclick="document.getElementById('loan-photo-gallery').click()" class="py-2.5 px-3 rounded-lg bg-ssc-black border border-white/30 text-white font-bold text-xs uppercase hover:bg-white/10 transition">
-              Pilih dari Galeri
-            </button>
-          </div>
-          <input id="loan-photo-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoPick(event, 'before')" />
-          <input id="loan-photo-gallery" type="file" accept="image/*" class="hidden" onchange="handlePhotoPick(event, 'before')" />
-          <p id="loan-photo-before-name" class="text-[11px] text-emerald-300 mt-1.5 hidden"></p>
-          <p class="text-[11px] text-blue-200/70 mt-1">Otomatis dikonversi ke <strong>.webp</strong> agar hemat penyimpanan.</p>
-        </div>
-        <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Keperluan / Nama Proyek</label>
           <textarea id="loan-note" required rows="2" placeholder="Contoh: Syuting film pendek di Yogyakarta" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white focus:border-blue-400 outline-none"></textarea>
+        </div>
+        <div class="bg-blue-500/10 border border-blue-400/25 rounded-lg p-3 text-xs text-blue-100/90 leading-relaxed">
+          <strong class="text-white">Catatan foto kondisi:</strong> Kamu belum perlu upload foto di sini. Foto close-up tiap alat akan diisi setelah pengajuan disetujui Owner/Moderator saat serah terima, atau lewat link khusus Ambil Mandiri jika dipercaya.
         </div>
         <button id="loan-submit-btn" type="submit" class="w-full bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase tracking-wider py-3 rounded-lg text-sm transition">Kirim Pengajuan Pinjam</button>
       </form>
       <div id="loan-feedback" class="hidden text-sm font-semibold text-white bg-ssc-navy border border-blue-400 rounded-lg p-3.5 text-center"></div>
     </section>
 
-    <!-- PAGE 4: PANEL MODERATOR (Hanya tampil jika diakses via URL hash khusus) -->
+    <!-- PAGE 4: AMBIL MANDIRI (Hanya dibuka lewat link token unik #ambil?token=...) -->
+    <section id="page-ambil" class="page-section hidden max-w-2xl mx-auto space-y-6">
+      <div class="border-b border-white/10 pb-4">
+        <p class="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300 mb-1">Serah Terima Mandiri</p>
+        <h2 class="text-2xl sm:text-3xl font-black uppercase tracking-tight">Upload Foto Kondisi Alat.</h2>
+        <p class="text-xs text-blue-200/80 mt-1">Wajib upload <strong>1 foto close-up per alat</strong> sebelum dibawa (maks 10 MB, otomatis dikompres ke WebP saat kirim). Link ini hanya bisa dipakai sekali.</p>
+      </div>
+      <div id="ambil-loading" class="bg-ssc-navy/60 border border-white/15 rounded-xl p-6 text-center text-sm text-blue-200">
+        Memeriksa link pengambilan...
+      </div>
+      <div id="ambil-error" class="hidden bg-rose-500/15 border border-rose-400/40 rounded-xl p-6 text-center space-y-2">
+        <p class="font-black uppercase text-rose-200">Link Tidak Valid / Sudah Dipakai</p>
+        <p id="ambil-error-msg" class="text-xs text-rose-100/90">Hubungi Owner atau Moderator Selat Sunda Creative untuk meminta link baru.</p>
+      </div>
+      <form id="ambil-form-wrap" onsubmit="submitSelfPickup(event)" class="hidden space-y-4">
+        <div class="bg-ssc-navy border border-white/20 rounded-xl p-4 text-xs space-y-1">
+          <div>Peminjam: <strong id="ambil-borrower" class="text-white text-sm"></strong></div>
+          <div>Periode: <strong id="ambil-dates" class="text-blue-200"></strong></div>
+          <div>Keperluan: <span id="ambil-note" class="text-white/80"></span></div>
+        </div>
+        <div id="ambil-items-list" class="space-y-3"></div>
+        <button id="ambil-submit-btn" type="submit" class="w-full bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase tracking-wider py-3 rounded-lg text-sm transition">
+          Konfirmasi Ambil &amp; Kirim Semua Foto
+        </button>
+      </form>
+      <div id="ambil-success" class="hidden bg-emerald-500/15 border border-emerald-400/40 rounded-xl p-6 text-center space-y-2">
+        <p class="font-black uppercase text-emerald-300 text-lg">Pengambilan Berhasil!</p>
+        <p class="text-xs text-emerald-100/90 leading-relaxed">Semua foto kondisi awal sudah tersimpan dan status alat sekarang resmi <strong>Dipinjam</strong>. Link ini otomatis hangus. Jangan lupa kembalikan barengan sesuai jadwal ya!</p>
+        <button type="button" onclick="switchPage('alat')" class="mt-3 px-4 py-2 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase">Lihat Status Alat</button>
+      </div>
+    </section>
+
+    <!-- PAGE 5: PANEL MODERATOR (Hanya tampil jika diakses via URL #admin) -->
     <section id="page-admin" class="page-section hidden space-y-6">
       <!-- Login Box -->
       <div id="admin-login-box" class="max-w-md mx-auto bg-ssc-navy border border-white/20 rounded-xl p-6 space-y-4">
@@ -286,11 +306,11 @@
           <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-8 w-auto logo-white" />
           <div>
             <h2 class="text-lg font-black uppercase tracking-wide">Login Moderator.</h2>
-            <p class="text-xs text-blue-200">Akses Khusus Owner &amp; Moderator</p>
+            <p class="text-xs text-blue-200">Akses Khusus Owner &amp; Moderator (Supabase Auth)</p>
           </div>
         </div>
         <form onsubmit="handleLogin(event)" class="space-y-3">
-          <input id="login-user" required type="text" autocomplete="username" placeholder="Username" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
+          <input id="login-user" required type="email" autocomplete="email" placeholder="Email Admin / Moderator" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
           <input id="login-pass" required type="password" autocomplete="current-password" placeholder="Password" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2.5 text-sm text-white" />
           <button type="submit" class="w-full bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase tracking-wider py-2.5 rounded-lg text-sm transition">Masuk</button>
         </form>
@@ -321,7 +341,7 @@
               <thead class="bg-ssc-navy text-blue-200 uppercase text-xs tracking-wider border-b border-white/15">
                 <tr>
                   <th class="px-4 py-3">Peminjam</th>
-                  <th class="px-4 py-3">Alat &amp; Foto</th>
+                  <th class="px-4 py-3">Daftar Alat &amp; Foto</th>
                   <th class="px-4 py-3">Tanggal</th>
                   <th class="px-4 py-3">Status &amp; Pengecekan</th>
                   <th class="px-4 py-3">Aksi</th>
@@ -356,17 +376,20 @@
           </div>
         </div>
 
-        <!-- Tab 3: Kelola Talent -->
+        <!-- Tab 3: Kelola Talent & Role Custom -->
         <div id="admin-tab-manage-talent" class="admin-tab-panel hidden space-y-4">
+          <div class="bg-ssc-navy border border-white/15 rounded-xl p-4 space-y-3">
+            <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Kelola Role Talent Custom</p>
+            <form onsubmit="addTalentRole(event)" class="flex flex-wrap gap-2">
+              <input id="new-role-name" required placeholder="Tambah Role Baru (cth: DoP, Colorist, Gaffer)" class="flex-1 min-w-[200px] bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
+              <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg px-4 py-2">+ Tambah Role</button>
+            </form>
+            <div id="admin-role-list" class="flex flex-wrap gap-2"></div>
+          </div>
+
           <form onsubmit="addTalent(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <input id="new-talent-name" required placeholder="Nama Lengkap" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <select id="new-talent-role" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
-              <option>Director</option>
-              <option>Produser</option>
-              <option>Editor</option>
-              <option>Videografer</option>
-              <option>Soundman</option>
-            </select>
+            <select id="new-talent-role" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white"></select>
             <input id="new-talent-contact" required placeholder="IG (@username) / WhatsApp" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <input id="new-talent-portfolio" type="text" placeholder="Link Portofolio (https://...)" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
             <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg py-2">+ Tambah Talent</button>
@@ -376,11 +399,10 @@
 
         <!-- Tab 4: Kelola Moderator (Owner) -->
         <div id="admin-tab-manage-users" class="admin-tab-panel hidden space-y-4">
-          <form onsubmit="addModerator(event)" class="bg-ssc-navy border border-white/15 rounded-xl p-4 grid sm:grid-cols-3 gap-3">
-            <input id="new-mod-user" required placeholder="Username Moderator baru" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <input id="new-mod-pass" required type="password" placeholder="Password" class="bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-            <button type="submit" class="bg-white hover:bg-blue-100 text-[#0f1d45] font-black uppercase text-xs rounded-lg py-2">+ Buat Moderator</button>
-          </form>
+          <div class="bg-ssc-navy border border-white/15 rounded-xl p-4 space-y-2 text-xs text-blue-100/90 leading-relaxed">
+            <p class="font-black uppercase text-white tracking-wider">Cara Tambah / Reset Password Moderator</p>
+            <p>Demi keamanan, pembuatan email &amp; password baru dilakukan lewat <strong>Supabase Dashboard → Authentication → Users → Add User</strong>. Setelah dibuat, salin <strong>UUID</strong> user lalu tambahkan baris ke tabel <code>admin_profiles</code> lewat SQL Editor atau Table Editor (role: <code>Moderator</code>).</p>
+          </div>
           <div id="admin-user-list" class="space-y-2"></div>
         </div>
       </div>
@@ -388,47 +410,74 @@
 
   </main>
 
-  <!-- MODAL VERIFIKASI PENGEMBALIAN ALAT -->
-  <div id="return-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+  <!-- MODAL PROSES PERSETUJUAN & UPLOAD FOTO SERAH TERIMA (Setujui Sebagian + Ambil Mandiri) -->
+  <div id="approval-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
       <div>
-        <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Verifikasi Pengembalian</p>
-        <h3 class="text-lg font-black uppercase" id="return-modal-title">Cek Kondisi Alat.</h3>
+        <p id="approval-modal-subtitle" class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Proses Pengajuan</p>
+        <h3 id="approval-modal-title" class="text-lg font-black uppercase">Setujui &amp; Serah Terima.</h3>
+        <p class="text-xs text-blue-200 mt-1">Peminjam: <strong id="approval-modal-borrower" class="text-white"></strong></p>
+      </div>
+      <form onsubmit="submitApprovalModal(event)" class="space-y-4">
+        <div id="approval-mode-section" class="space-y-2">
+          <p class="text-xs font-bold uppercase text-blue-200">Metode Serah Terima</p>
+          <div class="grid sm:grid-cols-2 gap-2 text-xs">
+            <label class="flex items-start gap-2.5 p-3 rounded-lg bg-ssc-black border border-white/20 cursor-pointer hover:border-white/50">
+              <input type="radio" name="approval-mode" value="direct" checked onchange="onApprovalModeChange()" class="mt-0.5 accent-blue-400" />
+              <span>
+                <strong class="block text-white uppercase">Dampingi Langsung</strong>
+                <span class="text-blue-200/80">Admin upload 1 foto close-up per alat sekarang juga.</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-lg bg-ssc-black border border-white/20 cursor-pointer hover:border-emerald-400/60">
+              <input type="radio" name="approval-mode" value="self" onchange="onApprovalModeChange()" class="mt-0.5 accent-emerald-400" />
+              <span>
+                <strong class="block text-emerald-300 uppercase">Ambil Mandiri</strong>
+                <span class="text-blue-200/80">Buat link sekali pakai untuk peminjam yang dipercaya.</span>
+              </span>
+            </label>
+          </div>
+        </div>
+        <div id="approval-items-list" class="space-y-3"></div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeApprovalModal()" class="flex-1 py-2.5 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Batal</button>
+          <button id="approval-submit-btn" type="submit" class="flex-1 py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Setujui &amp; Mulai Pinjam</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL LINK AMBIL MANDIRI -->
+  <div id="pickup-link-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-emerald-300">Link Sekali Pakai Siap</p>
+        <h3 class="text-lg font-black uppercase">Link Ambil Mandiri.</h3>
+        <p class="text-xs text-blue-200/90 mt-1">Kirim link ini ke peminjam. Link otomatis hangus begitu semua foto close-up terkirim (berlaku 7 hari).</p>
+      </div>
+      <input id="pickup-link-input" type="text" readonly class="w-full bg-ssc-black border border-white/25 rounded-lg px-3 py-2.5 text-xs font-mono text-white" />
+      <p id="pickup-link-copied" class="hidden text-xs font-bold text-emerald-300">Link berhasil disalin!</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="copyPickupLink()" class="py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Salin Link</button>
+        <a id="pickup-link-wa-btn" href="#" target="_blank" rel="noopener noreferrer" class="py-2.5 rounded-lg bg-emerald-500 text-black text-xs font-black uppercase text-center hover:bg-emerald-400">Kirim via WA</a>
+      </div>
+      <button type="button" onclick="closePickupLinkModal()" class="w-full py-2 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Tutup</button>
+    </div>
+  </div>
+
+  <!-- MODAL VERIFIKASI PENGEMBALIAN BATCH (WAJIB BALIK BARENGAN) -->
+  <div id="return-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Verifikasi Pengembalian Barengan</p>
+        <h3 class="text-lg font-black uppercase" id="return-modal-title">Cek Kondisi Semua Alat.</h3>
         <p class="text-xs text-blue-200 mt-1">Penerima otomatis tercatat sebagai: <strong id="return-receiver-name" class="text-white"></strong></p>
       </div>
       <form onsubmit="submitReturnVerification(event)" class="space-y-3">
-        <input type="hidden" id="return-loan-id" />
-        <input type="hidden" id="return-equipment-id" />
-        <div>
-          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Status Pengecekan Kondisi</label>
-          <select id="return-condition" required class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
-            <option value="Aman">Aman &amp; Lengkap (Alat kembali Ready)</option>
-            <option value="Rusak Ringan">Rusak Ringan (Masuk Maintenance)</option>
-            <option value="Rusak Berat">Rusak Berat (Masuk Maintenance)</option>
-            <option value="Kurang / Hilang">Kurang / Hilang (Masuk Maintenance)</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-blue-200 mb-2">Foto Kondisi Sesudah Kembali (Wajib)</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="document.getElementById('return-photo-camera').click()" class="py-2 px-3 rounded-lg bg-white text-[#0f1d45] font-bold text-xs uppercase hover:bg-blue-100 transition">
-              Buka Kamera HP
-            </button>
-            <button type="button" onclick="document.getElementById('return-photo-gallery').click()" class="py-2 px-3 rounded-lg bg-ssc-black border border-white/30 text-white font-bold text-xs uppercase hover:bg-white/10 transition">
-              Pilih dari Galeri
-            </button>
-          </div>
-          <input id="return-photo-camera" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoPick(event, 'after')" />
-          <input id="return-photo-gallery" type="file" accept="image/*" class="hidden" onchange="handlePhotoPick(event, 'after')" />
-          <p id="return-photo-after-name" class="text-[11px] text-emerald-300 mt-1.5 hidden"></p>
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Catatan Pengecekan</label>
-          <textarea id="return-note" rows="2" placeholder="Contoh: Lengkap baterai 2x, lensa bersih" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white"></textarea>
-        </div>
+        <div id="return-items-list" class="space-y-3"></div>
         <div class="flex gap-2 pt-2">
           <button type="button" onclick="closeReturnModal()" class="flex-1 py-2.5 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Batal</button>
-          <button id="return-submit-btn" type="submit" class="flex-1 py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Simpan &amp; Terima</button>
+          <button id="return-submit-btn" type="submit" class="flex-1 py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Simpan &amp; Terima Semua</button>
         </div>
       </form>
     </div>
@@ -436,7 +485,7 @@
 
   <!-- MODAL EDIT ALAT -->
   <div id="edit-alat-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
       <div>
         <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Inventaris</p>
         <h3 class="text-lg font-black uppercase">Edit Alat.</h3>
@@ -477,7 +526,7 @@
 
   <!-- MODAL EDIT TALENT -->
   <div id="edit-talent-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
       <div>
         <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Data</p>
         <h3 class="text-lg font-black uppercase">Edit Talent.</h3>
@@ -490,13 +539,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Role</label>
-          <select id="edit-talent-role" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white">
-            <option>Director</option>
-            <option>Produser</option>
-            <option>Editor</option>
-            <option>Videografer</option>
-            <option>Soundman</option>
-          </select>
+          <select id="edit-talent-role" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white"></select>
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Kontak (IG @username / WhatsApp)</label>
@@ -514,23 +557,20 @@
     </div>
   </div>
 
-  <!-- MODAL EDIT MODERATOR -->
+  <!-- MODAL EDIT PROFIL MODERATOR -->
   <div id="edit-user-modal" class="modal-overlay hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+    <div class="bg-ssc-navy border border-white/20 rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
       <div>
-        <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Akun</p>
-        <h3 class="text-lg font-black uppercase">Edit Moderator.</h3>
+        <p class="text-[11px] font-bold uppercase tracking-widest text-blue-300">Edit Profil</p>
+        <h3 class="text-lg font-black uppercase">Edit Nama Moderator.</h3>
       </div>
       <form onsubmit="submitEditModerator(event)" class="space-y-3">
-        <input type="hidden" id="edit-mod-old-user" />
+        <input type="hidden" id="edit-mod-id" />
         <div>
-          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Username Baru</label>
+          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Nama Tampilan / Username</label>
           <input id="edit-mod-user" required type="text" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
         </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-blue-200 mb-1">Password Baru <span class="text-white/50 font-normal normal-case">(kosongkan jika tidak diganti)</span></label>
-          <input id="edit-mod-pass" type="password" placeholder="Isi hanya jika ingin ganti password" class="w-full bg-ssc-black border border-white/20 rounded-lg px-3 py-2 text-sm text-white" />
-        </div>
+        <p class="text-[11px] text-blue-200/70">Ganti email atau password dilakukan lewat Dashboard Supabase Auth.</p>
         <div class="flex gap-2 pt-2">
           <button type="button" onclick="closeEditUserModal()" class="flex-1 py-2.5 rounded-lg border border-white/30 text-xs font-bold uppercase hover:bg-white/10">Batal</button>
           <button id="edit-mod-btn" type="submit" class="flex-1 py-2.5 rounded-lg bg-white text-[#0f1d45] text-xs font-black uppercase hover:bg-blue-100">Simpan</button>
@@ -545,11 +585,11 @@
         <img src="Logo_Selat Sunda Creative_Hitam.png" alt="Logo" class="h-6 w-auto logo-white" />
         <span class="font-bold uppercase tracking-wider text-white">Selat Sunda Creative.</span>
       </div>
-      <p class="text-center sm:text-right">Demangan, Bangunharjo, Kec. Sewon, Kabupaten Bantul, Daerah Istimewa, Yogyakarta 55188 • WA: 0822-5630-8730</p>
+      <p class="text-center sm:text-right">Demangan, Bangunharjo, Kec. Sewon, Kabupaten Bantul, Daerah Istimewa, Yogyakarta 55188 • Telp: 0822-5630-8730 • WA: 0877-2101-4494</p>
     </div>
   </footer>
 
-  <!-- Parameter ?v=3 memaksa browser memuat versi terbaru app.js -->
-  <script src="app.js?v=3"></script>
+  <!-- Parameter ?v=5 memaksa browser memuat versi terbaru app.js -->
+  <script src="app.js?v=5"></script>
 </body>
 </html>
