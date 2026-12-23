@@ -511,23 +511,18 @@ async function renderTalents() {
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
 }
 
-// --- HALAMAN STATUS ALAT (PUBLIK VIA RPC AMAN) ---
+// --- HALAMAN STATUS ALAT (PUBLIK: HANYA KODE, NAMA, KATEGORI, STATUS) ---
 async function renderPublicEquipment() {
   const tbody = document.getElementById("public-alat-list");
-  const [{ data: equipment, error }, { data: activeLoans }] = await Promise.all([
-    sb.from("equipment").select("*").order("id", { ascending: true }),
-    sb.rpc("get_public_active_loans")
-  ]);
+  const { data: equipment, error } = await sb
+    .from("equipment")
+    .select("id, code, name, category, status")
+    .order("id", { ascending: true });
 
   if (error || !equipment) {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat data alat.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-4 text-rose-300">Gagal memuat data alat.</td></tr>`;
     return;
   }
-
-  const loanMap = {};
-  (activeLoans || []).forEach(l => {
-    loanMap[l.equipment_id] = l;
-  });
 
   tbody.innerHTML = equipment.map(item => {
     let badge = "bg-white text-[#0f1d45]";
@@ -537,30 +532,15 @@ async function renderPublicEquipment() {
       badge = "bg-amber-500/20 text-amber-200 border border-amber-400/30";
     }
 
-    const activeLoan = loanMap[item.id];
-    let infoHtml = `<span class="text-xs text-blue-200/80">${escapeHtml(item.note || "-")}</span>`;
-    if (activeLoan && item.status !== "Ready") {
-      const statusLabel = activeLoan.status === "Disetujui"
-        ? `<span class="inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 ml-1">Menunggu Ambil</span>`
-        : "";
-      infoHtml = `
-        <div class="space-y-1 text-xs">
-          <div>Peminjam: <strong class="text-white font-black text-sm tracking-wide">${escapeHtml(activeLoan.borrower)}</strong>${statusLabel}</div>
-          <div>Sisa waktu: ${getRemainingDaysInfo(activeLoan.end_date)}</div>
-        </div>
-      `;
-    }
-
     return `
       <tr>
         <td class="px-4 py-3 font-mono text-xs text-blue-200">${escapeHtml(item.code)}</td>
         <td class="px-4 py-3 font-bold text-white">${escapeHtml(item.name)}</td>
         <td class="px-4 py-3 text-blue-100/80">${escapeHtml(item.category)}</td>
         <td class="px-4 py-3"><span class="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${badge}">${escapeHtml(item.status)}</span></td>
-        <td class="px-4 py-3">${infoHtml}</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada data alat.</td></tr>`;
+  }).join("") || `<tr><td colspan="4" class="px-4 py-4 text-white/60">Belum ada data alat.</td></tr>`;
 }
 
 // --- HALAMAN FORM PINJAM (MULTI ALAT, TANPA FOTO) ---
