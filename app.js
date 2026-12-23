@@ -148,9 +148,8 @@ function handleBatchPhotoPick(event, group, loanId) {
   const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
   const nameEl = document.getElementById(`${group}-photo-name-${loanId}`);
   const imgEl = document.getElementById(`${group}-photo-preview-${loanId}`);
-
   if (nameEl) {
-    nameEl.textContent = `${file.name} (${sizeMb} MB — akan dikompres ke WebP saat kirim)`;
+    nameEl.textContent = `${file.name} (${sizeMb} MB → WebP)`;
     nameEl.classList.remove("hidden");
   }
   if (imgEl) {
@@ -174,7 +173,7 @@ function renderPhotoPickerHtml(group, loanId, labelText) {
       <input id="${group}-cam-${loanId}" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleBatchPhotoPick(event, '${group}', ${loanId})" />
       <input id="${group}-gal-${loanId}" type="file" accept="image/*" class="hidden" onchange="handleBatchPhotoPick(event, '${group}', ${loanId})" />
       <div class="flex items-center gap-2">
-        <img id="${group}-photo-preview-${loanId}" alt="Preview foto" class="hidden h-12 w-12 rounded object-cover border border-white/25 shrink-0" />
+        <img id="${group}-photo-preview-${loanId}" alt="Preview foto" class="hidden h-12 w-12 rounded object-cover border border-white/25" />
         <p id="${group}-photo-name-${loanId}" class="hidden text-[11px] text-emerald-300 break-all"></p>
       </div>
     </div>
@@ -209,7 +208,7 @@ async function convertToWebPAndUpload(file, prefix, folder = "") {
   );
   if (!webpBlob) throw new Error("Browser gagal mengonversi foto ke format WebP.");
 
-  const randomSuffix = (Math.random().toString(36).slice(2) + "00000").slice(0, 5);
+  const randomSuffix = Math.random().toString(36).slice(2, 7);
   const cleanFolder = folder ? `${folder.replace(/\/+$/, "")}/` : "";
   const fileName = `${cleanFolder}${prefix}-${Date.now()}-${randomSuffix}.webp`;
 
@@ -339,11 +338,8 @@ async function loadTalentRoles() {
   if (!error && data && data.length > 0) {
     cachedRoles = data.map(r => r.name);
   } else {
-    if (error) console.warn("Gagal memuat talent_roles:", error.message);
     cachedRoles = [...DEFAULT_TALENT_ROLES];
   }
-
-  // Dipanggil di luar if/else agar dropdown selalu terisi baik saat sukses maupun fallback
   syncRoleDropdowns();
   renderAdminRoleTags();
 }
@@ -352,8 +348,7 @@ function syncRoleDropdowns() {
   const filterSelect = document.getElementById("filter-role");
   if (filterSelect) {
     const prev = filterSelect.value || "Semua";
-    filterSelect.innerHTML =
-      `<option value="Semua">Semua Role</option>` +
+    filterSelect.innerHTML = `<option value="Semua">Semua Role</option>` +
       cachedRoles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
     filterSelect.value = cachedRoles.includes(prev) ? prev : "Semua";
   }
@@ -372,7 +367,6 @@ function syncRoleDropdowns() {
 function renderAdminRoleTags() {
   const container = document.getElementById("admin-role-list");
   if (!container) return;
-
   container.innerHTML = cachedRoles.map((role, idx) => `
     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ssc-black border border-white/20 text-xs font-bold text-white">
       ${escapeHtml(role)}
@@ -405,7 +399,6 @@ async function deleteTalentRole(idx) {
 
   const { error } = await sb.from("talent_roles").delete().eq("name", roleName);
   if (error) return alert("Gagal menghapus role: " + error.message);
-
   await loadTalentRoles();
 }
 
@@ -462,30 +455,14 @@ function handleRouteFromUrl() {
 
 window.addEventListener("hashchange", handleRouteFromUrl);
 
-function closeOverlayModal(modalEl) {
-  if (!modalEl) return;
-  if (modalEl.id === "approval-modal") {
-    closeApprovalModal();
-    return;
-  }
-  if (modalEl.id === "return-modal") {
-    closeReturnModal();
-    return;
-  }
-  modalEl.classList.add("hidden");
-}
-
 document.addEventListener("click", (e) => {
   if (e.target.classList.contains("modal-overlay")) {
-    closeOverlayModal(e.target);
+    e.target.classList.add("hidden");
   }
 });
-
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    document.querySelectorAll(".modal-overlay").forEach(m => {
-      if (!m.classList.contains("hidden")) closeOverlayModal(m);
-    });
+    document.querySelectorAll(".modal-overlay").forEach(m => m.classList.add("hidden"));
   }
 });
 
@@ -537,29 +514,14 @@ async function renderTalents() {
 // --- HALAMAN STATUS ALAT (PUBLIK VIA RPC AMAN) ---
 async function renderPublicEquipment() {
   const tbody = document.getElementById("public-alat-list");
-  const warningEl = document.getElementById("public-alat-warning");
-
-  const [
-    { data: equipment, error },
-    { data: activeLoans, error: loansErr }
-  ] = await Promise.all([
+  const [{ data: equipment, error }, { data: activeLoans }] = await Promise.all([
     sb.from("equipment").select("*").order("id", { ascending: true }),
     sb.rpc("get_public_active_loans")
   ]);
 
   if (error || !equipment) {
-    if (warningEl) warningEl.classList.add("hidden");
     tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat data alat.</td></tr>`;
     return;
-  }
-
-  if (warningEl) {
-    if (loansErr) {
-      warningEl.textContent = "Detail peminjam aktif belum bisa dimuat sementara (" + loansErr.message + ").";
-      warningEl.classList.remove("hidden");
-    } else {
-      warningEl.classList.add("hidden");
-    }
   }
 
   const loanMap = {};
@@ -614,6 +576,7 @@ async function renderLoanEquipmentList() {
   }
 
   cachedReadyEquipment = data || [];
+  // Buang ID yang sudah tidak Ready lagi
   const readySet = new Set(cachedReadyEquipment.map(item => item.id));
   selectedLoanEquipmentIds.forEach(id => {
     if (!readySet.has(id)) selectedLoanEquipmentIds.delete(id);
@@ -665,7 +628,6 @@ function toggleLoanEquipment(id, checkbox) {
   } else {
     selectedLoanEquipmentIds.delete(id);
   }
-
   const label = checkbox.closest("label");
   if (label) {
     label.classList.toggle("bg-blue-500/20", checkbox.checked);
@@ -673,7 +635,6 @@ function toggleLoanEquipment(id, checkbox) {
     label.classList.toggle("bg-ssc-navy/40", !checkbox.checked);
     label.classList.toggle("border-white/10", !checkbox.checked);
   }
-
   updateLoanSelectedCount();
 }
 
@@ -686,6 +647,7 @@ async function submitLoanRequest(e) {
   e.preventDefault();
   const btn = document.getElementById("loan-submit-btn");
   const selectedIds = Array.from(selectedLoanEquipmentIds);
+
   const startRaw = document.getElementById("loan-start").value;
   const endRaw = document.getElementById("loan-end").value;
   const startIso = dmyToIso(startRaw);
@@ -716,17 +678,12 @@ async function submitLoanRequest(e) {
       throw new Error(`Beberapa alat baru saja tidak tersedia: ${names}. Silakan cek kembali pilihanmu.`);
     }
 
-    if (!liveItems || liveItems.length !== selectedIds.length) {
-      await renderLoanEquipmentList();
-      throw new Error("Ada alat yang baru saja dihapus dari inventaris. Silakan pilih ulang.");
-    }
-
     const batchId = generateBatchId();
     const borrower = document.getElementById("loan-name").value.trim();
     const phone = document.getElementById("loan-phone").value.trim();
     const note = document.getElementById("loan-note").value.trim();
 
-    const rows = liveItems.map(item => ({
+    const rows = (liveItems || []).map(item => ({
       batch_id: batchId,
       borrower,
       phone,
@@ -824,8 +781,8 @@ async function renderSelfPickupPage(token) {
 async function submitSelfPickup(e) {
   e.preventDefault();
   const btn = document.getElementById("ambil-submit-btn");
-  const missing = activeSelfPickupItems.filter(item => !photoStore.self[item.id]?.file);
 
+  const missing = activeSelfPickupItems.filter(item => !photoStore.self[item.id]?.file);
   if (missing.length > 0) {
     return alert(`Masih ada alat yang belum difoto: ${missing.map(m => m.equipment_name).join(", ")}`);
   }
@@ -947,7 +904,6 @@ async function renderAdminView() {
     dash.classList.add("hidden");
     return;
   }
-
   loginBox.classList.add("hidden");
   dash.classList.remove("hidden");
 
@@ -1012,6 +968,7 @@ function groupLoansIntoBatches(loans) {
     if (l.id > batch.maxId) batch.maxId = l.id;
   });
 
+  // Urutkan item di dalam batch dari ID kecil ke besar, urutkan batch terbaru di atas
   const list = Array.from(map.values());
   list.forEach(b => b.items.sort((a, z) => a.id - z.id));
   list.sort((a, z) => z.maxId - a.maxId);
@@ -1063,7 +1020,7 @@ async function renderAdminLogs() {
       return `
         <div class="py-1 border-b border-white/5 last:border-b-0">
           <div class="text-xs ${nameStyle}">${escapeHtml(l.equipment_name)}${tag}</div>
-          ${links.length > 0 ? `<div class="text-[11px] flex gap-2 mt-0.5">${links.join("")}</div>` : ""}
+          ${links.length > 0 ? `<div class="text-[11px] flex gap-2 mt-0.5">${links.join(" • ")}</div>` : ""}
           ${l.return_note ? `<div class="text-[11px] text-white/60">Catatan kembali: ${escapeHtml(l.return_note)}</div>` : ""}
         </div>
       `;
@@ -1109,12 +1066,7 @@ async function renderAdminLogs() {
         </div>
       `;
     } else if (overallStatus === "Ditolak") {
-      actions = `
-        <div class="flex flex-col gap-1.5">
-          <span class="text-xs text-rose-300/80">Ditolak</span>
-          <button onclick="reopenRejectedBatch(${bIdx})" class="text-xs font-bold px-2.5 py-1 rounded border border-white/30 text-blue-200 hover:bg-white hover:text-[#0f1d45]">Buka Kembali</button>
-        </div>
-      `;
+      actions = `<span class="text-xs text-rose-300/80">Ditolak</span>`;
     }
 
     return `
@@ -1142,23 +1094,8 @@ async function rejectEntireBatch(batchIdx) {
 
   if (!confirm(`Tolak semua pengajuan (${pendingIds.length} alat) dari "${batch.borrower}"?`)) return;
 
-  const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", pendingIds).eq("status", "Menunggu");
+  const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", pendingIds);
   if (error) return alert("Gagal menolak pengajuan: " + error.message);
-
-  renderAdminLogs();
-}
-
-async function reopenRejectedBatch(batchIdx) {
-  const batch = cachedBatches[batchIdx];
-  if (!batch) return;
-  const rejectedIds = batch.items.filter(i => i.status === "Ditolak").map(i => i.id);
-  if (rejectedIds.length === 0) return;
-
-  if (!confirm(`Buka kembali pengajuan (${rejectedIds.length} alat) dari "${batch.borrower}" ke status Menunggu?`)) return;
-
-  const { error } = await sb.from("loans").update({ status: "Menunggu" }).in("id", rejectedIds).eq("status", "Ditolak");
-  if (error) return alert("Gagal membuka kembali pengajuan: " + error.message);
-
   renderAdminLogs();
 }
 
@@ -1190,13 +1127,11 @@ async function openApprovalModal(batchIdx, modeType = "new") {
   document.getElementById("approval-modal-title").textContent = modeType === "existing"
     ? "Upload Foto Kondisi Awal."
     : "Setujui Alat & Pilih Metode.";
-  document.getElementById("approval-modal-borrower").textContent =
-    `${batch.borrower} (${isoToDmy(batch.start_date)} s/d ${isoToDmy(batch.end_date)})`;
+  document.getElementById("approval-modal-borrower").textContent = `${batch.borrower} (${isoToDmy(batch.start_date)} s/d ${isoToDmy(batch.end_date)})`;
 
   const modeSection = document.getElementById("approval-mode-section");
   const directRadio = document.querySelector('input[name="approval-mode"][value="direct"]');
   if (directRadio) directRadio.checked = true;
-
   if (modeType === "existing") {
     modeSection.classList.add("hidden");
   } else {
@@ -1235,7 +1170,7 @@ function renderApprovalModalItems() {
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-[11px] font-bold text-blue-300">${escapeHtml(codeLabel)}</span>
               <span class="text-sm font-bold text-white">${escapeHtml(item.equipment_name)}</span>
-              ${isUnavailable ? `<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200">Status: ${escapeHtml(statusLabel)} — Auto Tolak</span>` : ""}
+              ${isUnavailable ? `<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200">Status: ${escapeHtml(statusLabel)} → Auto Tolak</span>` : ""}
             </div>
             ${!isUnavailable && modeType === "new" ? `<p class="text-[11px] text-blue-200/70">Hilangkan centang jika alat ini mau ditolak (setujui sebagian).</p>` : ""}
           </div>
@@ -1299,7 +1234,6 @@ async function submitApprovalModal(e) {
 
   const approvedItems = [];
   const rejectedItems = [];
-
   items.forEach(item => {
     const check = document.getElementById(`approve-check-${item.id}`);
     if (check && check.checked) {
@@ -1309,16 +1243,18 @@ async function submitApprovalModal(e) {
     }
   });
 
+  // Jika semua tidak dicentang -> Tolak semua
   if (approvedItems.length === 0) {
     if (!confirm("Tidak ada alat yang dicentang. Tolak semua alat yang menunggu di pengajuan ini?")) return;
     const rejIds = rejectedItems.map(i => i.id);
-    const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", rejIds).eq("status", "Menunggu");
+    const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", rejIds);
     if (error) return alert("Gagal menolak pengajuan: " + error.message);
     closeApprovalModal();
     renderAdminLogs();
     return;
   }
 
+  // Validasi foto wajib untuk mode Dampingi Langsung
   if (mode === "direct") {
     const missing = approvedItems.filter(item => !photoStore.approval[item.id]?.file);
     if (missing.length > 0) {
@@ -1331,21 +1267,53 @@ async function submitApprovalModal(e) {
   const uploadedUrls = [];
 
   try {
-    const rejectedIds = modeType === "new" ? rejectedItems.map(i => i.id) : [];
+    // Race condition check untuk mode pengajuan baru
+    if (modeType === "new") {
+      const checkIds = approvedItems.map(i => i.equipment_id).filter(Boolean);
+      const { data: freshEq, error: freshErr } = await sb
+        .from("equipment")
+        .select("id, name, status")
+        .in("id", checkIds);
+      if (freshErr) throw new Error(freshErr.message);
+
+      const conflict = (freshEq || []).filter(eq => eq.status !== "Ready");
+      if (conflict.length > 0) {
+        throw new Error(`Alat berikut sudah tidak Ready: ${conflict.map(c => c.name).join(", ")}. Tutup & buka ulang modal.`);
+      }
+    }
+
+    // Tolak item yang tidak dicentang (setujui sebagian)
+    if (rejectedItems.length > 0 && modeType === "new") {
+      const { error: rejErr } = await sb
+        .from("loans")
+        .update({ status: "Ditolak" })
+        .in("id", rejectedItems.map(i => i.id));
+      if (rejErr) throw new Error("Gagal menolak sebagian alat: " + rejErr.message);
+    }
 
     if (mode === "self") {
       const token = generateSecureToken();
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-      const { error: rpcErr } = await sb.rpc("approve_loan_batch", {
-        p_mode: "self",
-        p_mode_type: modeType,
-        p_approved: approvedItems.map(i => ({ loan_id: i.id })),
-        p_rejected_ids: rejectedIds,
-        p_token: token,
-        p_expires_at: expiresAt
-      });
-      if (rpcErr) throw new Error(rpcErr.message);
+      const { error: updErr } = await sb
+        .from("loans")
+        .update({
+          status: "Disetujui",
+          pickup_token: token,
+          pickup_token_expires_at: expiresAt
+        })
+        .in("id", approvedItems.map(i => i.id));
+      if (updErr) throw new Error(updErr.message);
+
+      for (const item of approvedItems) {
+        if (!item.equipment_id) continue;
+        await sb.from("equipment")
+          .update({
+            status: "Tidak Tersedia",
+            note: `Dibooking (Menunggu Ambil Mandiri) oleh ${batch.borrower}`
+          })
+          .eq("id", item.equipment_id);
+      }
 
       const pickupBatchCopy = {
         borrower: batch.borrower,
@@ -1358,29 +1326,38 @@ async function submitApprovalModal(e) {
       renderAdminEquipment();
       openPickupLinkModal(token, pickupBatchCopy);
     } else {
-      const approvedPayload = [];
+      // Mode Dampingi Langsung (upload 1 close-up per alat)
       for (const item of approvedItems) {
         const photoUrl = await convertToWebPAndUpload(
           photoStore.approval[item.id].file,
           `sebelum-${item.id}`
         );
         uploadedUrls.push(photoUrl);
-        approvedPayload.push({
-          loan_id: item.id,
-          photo_url: photoUrl
-        });
-      }
 
-      // 1 transaksi atomik di database (jika konflik/gagal, semua rollback & foto baru dihapus aman)
-      const { error: rpcErr } = await sb.rpc("approve_loan_batch", {
-        p_mode: "direct",
-        p_mode_type: modeType,
-        p_approved: approvedPayload,
-        p_rejected_ids: rejectedIds,
-        p_token: null,
-        p_expires_at: null
-      });
-      if (rpcErr) throw new Error(rpcErr.message);
+        const { error: updErr } = await sb
+          .from("loans")
+          .update({
+            status: "Dipinjam",
+            photo_before_url: photoUrl,
+            handover_by: currentUser.username,
+            picked_up_at: new Date().toISOString(),
+            pickup_token: null,
+            pickup_token_expires_at: null
+          })
+          .eq("id", item.id);
+        if (updErr) throw new Error(updErr.message);
+
+        if (item.equipment_id) {
+          const { error: eqErr } = await sb
+            .from("equipment")
+            .update({
+              status: "Tidak Tersedia",
+              note: `Dipinjam oleh ${batch.borrower}`
+            })
+            .eq("id", item.equipment_id);
+          if (eqErr) throw new Error(eqErr.message);
+        }
+      }
 
       closeApprovalModal();
       renderAdminLogs();
@@ -1440,10 +1417,11 @@ async function copyPickupLink() {
   copied.classList.remove("hidden");
 }
 
-// --- BATALKAN PERSETUJUAN BATCH (Update DB dulu, baru hapus foto di Storage) ---
+// --- BATALKAN PERSETUJUAN BATCH ---
 async function cancelApprovedBatch(batchIdx) {
   const batch = cachedBatches[batchIdx];
   if (!batch) return;
+
   const activeItems = batch.items.filter(i => i.status === "Dipinjam" || i.status === "Disetujui");
   if (activeItems.length === 0) return;
 
@@ -1452,6 +1430,9 @@ async function cancelApprovedBatch(batchIdx) {
   }
 
   const photosToDelete = activeItems.map(i => i.photo_before_url).filter(Boolean);
+  if (photosToDelete.length > 0) {
+    await deletePhotosFromStorage(photosToDelete);
+  }
 
   const { error } = await sb
     .from("loans")
@@ -1479,10 +1460,6 @@ async function cancelApprovedBatch(batchIdx) {
     if (eqErr) alert("Status alat gagal dikembalikan ke Ready: " + eqErr.message);
   }
 
-  if (photosToDelete.length > 0) {
-    await deletePhotosFromStorage(photosToDelete);
-  }
-
   renderAdminLogs();
   renderAdminEquipment();
 }
@@ -1491,6 +1468,7 @@ async function cancelApprovedBatch(batchIdx) {
 function openReturnModal(batchIdx) {
   const batch = cachedBatches[batchIdx];
   if (!batch) return;
+
   const borrowedItems = batch.items.filter(i => i.status === "Dipinjam");
   if (borrowedItems.length === 0) return;
 
@@ -1541,17 +1519,17 @@ async function submitReturnVerification(e) {
 
   const btn = document.getElementById("return-submit-btn");
   const { items } = activeReturnBatch;
+
   const missing = items.filter(item => !photoStore.return[item.id]?.file);
   if (missing.length > 0) {
     return alert(`Wajib upload 1 foto close-up sesudah untuk setiap alat. Belum difoto: ${missing.map(m => m.equipment_name).join(", ")}`);
   }
 
   btn.disabled = true;
-  btn.textContent = "Mengompres WebP & Menyimpan...";
+  btn.textContent = "Menyimpan Semua...";
   const uploadedUrls = [];
 
   try {
-    const returnPayload = [];
     for (const item of items) {
       const condition = document.getElementById(`return-cond-${item.id}`).value;
       const note = document.getElementById(`return-note-${item.id}`).value.trim();
@@ -1562,19 +1540,29 @@ async function submitReturnVerification(e) {
       );
       uploadedUrls.push(photoAfterUrl);
 
-      returnPayload.push({
-        loan_id: item.id,
+      const { error } = await sb.from("loans").update({
+        status: "Kembali",
         return_condition: condition,
         return_note: note,
-        photo_after_url: photoAfterUrl
-      });
-    }
+        received_by: currentUser.username,
+        photo_after_url: photoAfterUrl,
+        returned_at: new Date().toISOString()
+      }).eq("id", item.id);
 
-    // 1 transaksi atomik di database (jika gagal, seluruh rollback & foto baru dihapus aman)
-    const { error } = await sb.rpc("return_loan_batch", {
-      p_items: returnPayload
-    });
-    if (error) throw new Error(error.message);
+      if (error) throw new Error(error.message);
+
+      if (item.equipment_id) {
+        const nextEquipStatus = condition === "Aman" ? "Ready" : "Maintenance";
+        const nextNote = condition === "Aman"
+          ? `Kembali Aman — diterima ${currentUser.username}`
+          : `Perlu cek (${condition}) — diterima ${currentUser.username}`;
+        const { error: eqErr } = await sb
+          .from("equipment")
+          .update({ status: nextEquipStatus, note: nextNote })
+          .eq("id", item.equipment_id);
+        if (eqErr) alert(`Status alat "${item.equipment_name}" gagal diperbarui: ${eqErr.message}`);
+      }
+    }
 
     closeReturnModal();
     renderAdminLogs();
@@ -1724,11 +1712,11 @@ async function addTalent(e) {
 function openEditTalentModal(id) {
   const t = cachedTalents.find(item => item.id === id);
   if (!t) return;
-  syncRoleDropdowns();
 
+  syncRoleDropdowns();
   document.getElementById("edit-talent-id").value = t.id;
   document.getElementById("edit-talent-name").value = t.name || "";
-  document.getElementById("edit-talent-role").value = t.role || cachedRoles[0] || "Director";
+  document.getElementById("edit-talent-role").value = t.role || cachedRoles[0] || "";
   document.getElementById("edit-talent-contact").value = t.contact || "";
   document.getElementById("edit-talent-portfolio").value = t.portfolio_url || "";
   document.getElementById("edit-talent-modal").classList.remove("hidden");
@@ -1837,7 +1825,7 @@ function openEditUserModal(index) {
   const u = cachedUsers[index];
   if (!u) return;
 
-  document.getElementById("edit-mod-id").value = u.id;
+  document.getElementById("edit-mod-old-user").value = u.id;
   document.getElementById("edit-mod-user").value = u.username;
   document.getElementById("edit-user-modal").classList.remove("hidden");
 }
@@ -1849,7 +1837,7 @@ function closeEditUserModal() {
 async function submitEditModerator(e) {
   e.preventDefault();
   const btn = document.getElementById("edit-mod-btn");
-  const userId = document.getElementById("edit-mod-id").value;
+  const userId = document.getElementById("edit-mod-old-user").value;
   const newUsername = document.getElementById("edit-mod-user").value.trim();
 
   btn.disabled = true;
@@ -1860,8 +1848,8 @@ async function submitEditModerator(e) {
       .from("admin_profiles")
       .update({ username: newUsername })
       .eq("id", userId);
-    if (error) throw new Error(error.message);
 
+    if (error) throw new Error(error.message);
     closeEditUserModal();
     renderAdminUsers();
   } catch (err) {
@@ -1879,7 +1867,6 @@ async function deleteUser(index) {
 
   const { error } = await sb.from("admin_profiles").delete().eq("id", u.id);
   if (error) return alert("Gagal menghapus profil: " + error.message);
-
   renderAdminUsers();
 }
 
