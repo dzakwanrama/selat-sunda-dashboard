@@ -1,24 +1,37 @@
 // === KONFIGURASI SUPABASE ===
 const SUPABASE_URL = "https://elryetezemihnwgxxhnw.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdSO8HmYuyA_7duWutwk";
+const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdS08HmYuyA_7duWutwk";
 
-// Hash URL khusus login Moderator/Owner (bisa diganti sesuai keinginan, misal "#masuk-ssc-2026")
+// Hash URL khusus login Moderator/Owner & ambil mandiri
 const ADMIN_HASH = "#admin";
+const PICKUP_HASH = "#ambil";
+const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const DEFAULT_TALENT_ROLES = ["Director", "Produser", "Editor", "Videografer", "Soundman"];
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-let currentUser = null;
-try {
-  currentUser = JSON.parse(sessionStorage.getItem("ssc_user") || "null");
-} catch {
-  currentUser = null;
-}
-
-// Cache data agar modal & aksi aman dari karakter kutip / spesial
+let currentUser = null; // { id, email, username, role }
 let cachedLoans = [];
+let cachedBatches = [];
 let cachedEquipment = [];
+let cachedReadyEquipment = [];
 let cachedTalents = [];
 let cachedUsers = [];
+let cachedRoles = [...DEFAULT_TALENT_ROLES];
+let selectedLoanEquipmentIds = new Set();
+
+// State modal & halaman ambil mandiri
+let activeApprovalBatch = null; // { batch, modeType: 'new'|'existing', items: [], liveStatusMap: {} }
+let activeReturnBatch = null;   // { batch, items: [] }
+let activeSelfPickupToken = "";
+let activeSelfPickupItems = [];
+
+const photoStore = {
+  approval: {}, // loanId -> { file, previewUrl }
+  return: {},
+  self: {}
+};
+
 let feedbackTimer = null;
 
 // --- HELPER: ESCAPE HTML (MENCEGAH BROKEN LAYOUT / XSS) ---
@@ -48,11 +61,69 @@ function normalizeUrl(url) {
   }
 }
 
-// --- HELPER: SIMPAN FOTO DARI KAMERA / GALERI ---
-let selectedBeforePhoto = null;
-let selectedAfterPhoto = null;
+// --- HELPER: ID BATCH & TOKEN UNIK ---
+function generateBatchId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `batch-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
-function handlePhotoPick(event, type) {
+function generateSecureToken() {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`;
+}
+
+function buildPickupUrl(token) {
+  return `${window.location.origin}${window.location.pathname}#ambil?token=${encodeURIComponent(token)}`;
+}
+
+function normalizeWaNumber(phone) {
+  const digits = String(phone || "").replace(/[^0-9]/g, "");
+  if (!digits) return "";
+  return digits.startsWith("0") ? "62" + digits.slice(1) : digits;
+}
+
+// --- HELPER: STORAGE FOTO ---
+function extractStoragePath(publicUrl, bucketName = "foto-alat") {
+  if (!publicUrl) return null;
+  try {
+    const marker = `/storage/v1/object/public/${bucketName}/`;
+    const idx = publicUrl.indexOf(marker);
+    if (idx === -1) return null;
+    return decodeURIComponent(publicUrl.slice(idx + marker.length).split("?")[0]);
+  } catch {
+    return null;
+  }
+}
+
+async function deletePhotosFromStorage(urls) {
+  const paths = (urls || [])
+    .map(u => extractStoragePath(u, "foto-alat"))
+    .filter(Boolean);
+  if (paths.length === 0) return;
+
+  const { error } = await sb.storage.from("foto-alat").remove(paths);
+  if (error) {
+    console.warn("Gagal menghapus file lama di storage:", error.message);
+  }
+}
+
+// --- HELPER: MANAJEMEN FILE FOTO PER ALAT (MAKS 10 MB + PREVIEW) ---
+function clearPhotoStore(group) {
+  const bucket = photoStore[group];
+  if (!bucket) return;
+  Object.values(bucket).forEach(entry => {
+    if (entry?.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+  });
+  photoStore[group] = {};
+}
+
+function handleBatchPhotoPick(event, group, loanId) {
   const file = event.target.files?.[0];
   if (!file) return;
 
@@ -62,17 +133,94 @@ function handlePhotoPick(event, type) {
     return;
   }
 
-  if (type === "before") {
-    selectedBeforePhoto = file;
-    const label = document.getElementById("loan-photo-before-name");
-    label.textContent = `Foto terpilih: ${file.name}`;
-    label.classList.remove("hidden");
-  } else if (type === "after") {
-    selectedAfterPhoto = file;
-    const label = document.getElementById("return-photo-after-name");
-    label.textContent = `Foto terpilih: ${file.name}`;
-    label.classList.remove("hidden");
+  if (file.size > MAX_PHOTO_SIZE_BYTES) {
+    alert("Ukuran foto melebihi batas maksimal 10 MB. Silakan pilih atau ambil foto yang lebih kecil.");
+    event.target.value = "";
+    return;
   }
+
+  const prev = photoStore[group][loanId];
+  if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+
+  const previewUrl = URL.createObjectURL(file);
+  photoStore[group][loanId] = { file, previewUrl };
+
+  const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+  const nameEl = document.getElementById(`${group}-photo-name-${loanId}`);
+  const imgEl = document.getElementById(`${group}-photo-preview-${loanId}`);
+
+  if (nameEl) {
+    nameEl.textContent = `${file.name} (${sizeMb} MB — akan dikompres ke WebP saat kirim)`;
+    nameEl.classList.remove("hidden");
+  }
+  if (imgEl) {
+    imgEl.src = previewUrl;
+    imgEl.classList.remove("hidden");
+  }
+}
+
+function renderPhotoPickerHtml(group, loanId, labelText) {
+  return `
+    <div class="space-y-1.5">
+      <p class="text-[11px] font-bold uppercase text-blue-200">${escapeHtml(labelText)}</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="document.getElementById('${group}-cam-${loanId}').click()" class="py-2 px-2.5 rounded-lg bg-white text-[#0f1d45] font-bold text-[11px] uppercase hover:bg-blue-100 transition">
+          Buka Kamera HP
+        </button>
+        <button type="button" onclick="document.getElementById('${group}-gal-${loanId}').click()" class="py-2 px-2.5 rounded-lg bg-ssc-black border border-white/30 text-white font-bold text-[11px] uppercase hover:bg-white/10 transition">
+          Pilih dari Galeri
+        </button>
+      </div>
+      <input id="${group}-cam-${loanId}" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleBatchPhotoPick(event, '${group}', ${loanId})" />
+      <input id="${group}-gal-${loanId}" type="file" accept="image/*" class="hidden" onchange="handleBatchPhotoPick(event, '${group}', ${loanId})" />
+      <div class="flex items-center gap-2">
+        <img id="${group}-photo-preview-${loanId}" alt="Preview foto" class="hidden h-12 w-12 rounded object-cover border border-white/25 shrink-0" />
+        <p id="${group}-photo-name-${loanId}" class="hidden text-[11px] text-emerald-300 break-all"></p>
+      </div>
+    </div>
+  `;
+}
+
+// --- HELPER: KONVERSI FOTO KE WEBP & UPLOAD KE SUPABASE STORAGE ---
+async function convertToWebPAndUpload(file, prefix, folder = "") {
+  if (file.size > MAX_PHOTO_SIZE_BYTES) {
+    throw new Error("Ukuran foto melebihi batas maksimal 10 MB.");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const maxWidth = 1280;
+  let width = bitmap.width;
+  let height = bitmap.height;
+
+  if (width > maxWidth) {
+    height = Math.round((height * maxWidth) / width);
+    width = maxWidth;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  if (typeof bitmap.close === "function") bitmap.close();
+
+  const webpBlob = await new Promise(resolve =>
+    canvas.toBlob(blob => resolve(blob), "image/webp", 0.75)
+  );
+  if (!webpBlob) throw new Error("Browser gagal mengonversi foto ke format WebP.");
+
+  const randomSuffix = (Math.random().toString(36).slice(2) + "00000").slice(0, 5);
+  const cleanFolder = folder ? `${folder.replace(/\/+$/, "")}/` : "";
+  const fileName = `${cleanFolder}${prefix}-${Date.now()}-${randomSuffix}.webp`;
+
+  const { error } = await sb.storage
+    .from("foto-alat")
+    .upload(fileName, webpBlob, { contentType: "image/webp", upsert: false });
+
+  if (error) throw new Error("Gagal upload foto: " + error.message);
+
+  const { data } = sb.storage.from("foto-alat").getPublicUrl(fileName);
+  return data.publicUrl;
 }
 
 // --- HELPER: DETEKSI LINK INSTAGRAM ("@") ATAU WHATSAPP (ANGKA) ---
@@ -91,10 +239,7 @@ function getTalentContactInfo(contact) {
 
   const digits = clean.replace(/[^0-9]/g, "");
   if (digits.length >= 8 && /^[\d+\-\s()]+$/.test(clean)) {
-    let waNumber = digits;
-    if (waNumber.startsWith("0")) {
-      waNumber = "62" + waNumber.slice(1);
-    }
+    const waNumber = normalizeWaNumber(clean);
     return {
       label: clean,
       url: `https://wa.me/${waNumber}`
@@ -184,43 +329,88 @@ function getRemainingDaysInfo(endDateStr) {
   }
 }
 
-// --- HELPER: KONVERSI FOTO KE WEBP & UPLOAD KE SUPABASE STORAGE ---
-async function convertToWebPAndUpload(file, prefix) {
-  const bitmap = await createImageBitmap(file);
-  const maxWidth = 1280;
-  let width = bitmap.width;
-  let height = bitmap.height;
+// --- HELPER: ROLE TALENT DINAMIS ---
+async function loadTalentRoles() {
+  const { data, error } = await sb
+    .from("talent_roles")
+    .select("name")
+    .order("name", { ascending: true });
 
-  if (width > maxWidth) {
-    height = Math.round((height * maxWidth) / width);
-    width = maxWidth;
+  if (!error && data && data.length > 0) {
+    cachedRoles = data.map(r => r.name);
+  } else {
+    if (error) console.warn("Gagal memuat talent_roles:", error.message);
+    cachedRoles = [...DEFAULT_TALENT_ROLES];
   }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  if (typeof bitmap.close === "function") bitmap.close();
+  // Dipanggil di luar if/else agar dropdown selalu terisi baik saat sukses maupun fallback
+  syncRoleDropdowns();
+  renderAdminRoleTags();
+}
 
-  const webpBlob = await new Promise(resolve =>
-    canvas.toBlob(blob => resolve(blob), "image/webp", 0.75)
-  );
-  if (!webpBlob) throw new Error("Browser gagal mengonversi foto ke format WebP.");
+function syncRoleDropdowns() {
+  const filterSelect = document.getElementById("filter-role");
+  if (filterSelect) {
+    const prev = filterSelect.value || "Semua";
+    filterSelect.innerHTML =
+      `<option value="Semua">Semua Role</option>` +
+      cachedRoles.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("");
+    filterSelect.value = cachedRoles.includes(prev) ? prev : "Semua";
+  }
 
-  const fileName = `${prefix}-${Date.now()}.webp`;
-  const { error } = await sb.storage
-    .from("foto-alat")
-    .upload(fileName, webpBlob, { contentType: "image/webp", upsert: false });
+  ["new-talent-role", "edit-talent-role"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = cachedRoles
+      .map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)
+      .join("");
+    if (prev && cachedRoles.includes(prev)) el.value = prev;
+  });
+}
 
-  if (error) throw new Error("Gagal upload foto: " + error.message);
+function renderAdminRoleTags() {
+  const container = document.getElementById("admin-role-list");
+  if (!container) return;
 
-  const { data } = sb.storage.from("foto-alat").getPublicUrl(fileName);
-  return data.publicUrl;
+  container.innerHTML = cachedRoles.map((role, idx) => `
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-ssc-black border border-white/20 text-xs font-bold text-white">
+      ${escapeHtml(role)}
+      <button type="button" onclick="deleteTalentRole(${idx})" class="text-rose-300 hover:text-rose-100 font-black leading-none" title="Hapus role">×</button>
+    </span>
+  `).join("") || `<span class="text-xs text-white/50">Belum ada role.</span>`;
+}
+
+async function addTalentRole(e) {
+  e.preventDefault();
+  const input = document.getElementById("new-role-name");
+  const roleName = (input.value || "").trim();
+  if (!roleName) return;
+
+  if (cachedRoles.some(r => r.toLowerCase() === roleName.toLowerCase())) {
+    return alert("Role tersebut sudah ada.");
+  }
+
+  const { error } = await sb.from("talent_roles").insert([{ name: roleName }]);
+  if (error) return alert("Gagal menambah role: " + error.message);
+
+  input.value = "";
+  await loadTalentRoles();
+}
+
+async function deleteTalentRole(idx) {
+  const roleName = cachedRoles[idx];
+  if (!roleName) return;
+  if (!confirm(`Hapus role "${roleName}"? Data talent lama dengan role ini tetap tersimpan.`)) return;
+
+  const { error } = await sb.from("talent_roles").delete().eq("name", roleName);
+  if (error) return alert("Gagal menghapus role: " + error.message);
+
+  await loadTalentRoles();
 }
 
 // --- NAVIGASI & ROUTING HASH ---
-function switchPage(page) {
+function switchPage(page, token = "") {
   const targetSection = document.getElementById(`page-${page}`);
   if (!targetSection) return;
 
@@ -238,24 +428,33 @@ function switchPage(page) {
     activeBtn.classList.add("bg-white", "text-[#0f1d45]");
   }
 
-  // Bersihkan hash dari URL saat berpindah ke halaman publik
-  if (page !== "admin" && window.location.hash.toLowerCase() === ADMIN_HASH.toLowerCase()) {
+  const currentHashBase = (window.location.hash || "").split("?")[0].toLowerCase();
+  if (page !== "admin" && page !== "ambil" && (currentHashBase === ADMIN_HASH || currentHashBase === PICKUP_HASH)) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
 
-  if (page === "talent") renderTalents();
+  if (page === "talent") {
+    loadTalentRoles().then(renderTalents);
+  }
   if (page === "alat") renderPublicEquipment();
   if (page === "pinjam") {
     initDatePickers();
-    renderLoanDropdown();
+    renderLoanEquipmentList();
   }
+  if (page === "ambil") renderSelfPickupPage(token);
   if (page === "admin") renderAdminView();
 }
 
 function handleRouteFromUrl() {
-  const hash = window.location.hash.toLowerCase();
-  if (hash === ADMIN_HASH.toLowerCase()) {
+  const rawHash = window.location.hash || "";
+  const [hashPath, hashQuery] = rawHash.split("?");
+  const lowerPath = hashPath.toLowerCase();
+
+  if (lowerPath === ADMIN_HASH) {
     switchPage("admin");
+  } else if (lowerPath === PICKUP_HASH) {
+    const params = new URLSearchParams(hashQuery || "");
+    switchPage("ambil", params.get("token") || "");
   } else {
     switchPage("beranda");
   }
@@ -263,15 +462,30 @@ function handleRouteFromUrl() {
 
 window.addEventListener("hashchange", handleRouteFromUrl);
 
-// Tutup modal dengan klik area gelap luar atau tombol Escape
+function closeOverlayModal(modalEl) {
+  if (!modalEl) return;
+  if (modalEl.id === "approval-modal") {
+    closeApprovalModal();
+    return;
+  }
+  if (modalEl.id === "return-modal") {
+    closeReturnModal();
+    return;
+  }
+  modalEl.classList.add("hidden");
+}
+
 document.addEventListener("click", (e) => {
   if (e.target.classList.contains("modal-overlay")) {
-    e.target.classList.add("hidden");
+    closeOverlayModal(e.target);
   }
 });
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    document.querySelectorAll(".modal-overlay").forEach(m => m.classList.add("hidden"));
+    document.querySelectorAll(".modal-overlay").forEach(m => {
+      if (!m.classList.contains("hidden")) closeOverlayModal(m);
+    });
   }
 });
 
@@ -320,17 +534,32 @@ async function renderTalents() {
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
 }
 
-// --- HALAMAN STATUS ALAT (PUBLIK) ---
+// --- HALAMAN STATUS ALAT (PUBLIK VIA RPC AMAN) ---
 async function renderPublicEquipment() {
   const tbody = document.getElementById("public-alat-list");
-  const [{ data: equipment, error }, { data: activeLoans }] = await Promise.all([
+  const warningEl = document.getElementById("public-alat-warning");
+
+  const [
+    { data: equipment, error },
+    { data: activeLoans, error: loansErr }
+  ] = await Promise.all([
     sb.from("equipment").select("*").order("id", { ascending: true }),
-    sb.from("loans").select("id, equipment_id, borrower, end_date").eq("status", "Dipinjam").order("id", { ascending: true })
+    sb.rpc("get_public_active_loans")
   ]);
 
   if (error || !equipment) {
+    if (warningEl) warningEl.classList.add("hidden");
     tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat data alat.</td></tr>`;
     return;
+  }
+
+  if (warningEl) {
+    if (loansErr) {
+      warningEl.textContent = "Detail peminjam aktif belum bisa dimuat sementara (" + loansErr.message + ").";
+      warningEl.classList.remove("hidden");
+    } else {
+      warningEl.classList.add("hidden");
+    }
   }
 
   const loanMap = {};
@@ -349,9 +578,12 @@ async function renderPublicEquipment() {
     const activeLoan = loanMap[item.id];
     let infoHtml = `<span class="text-xs text-blue-200/80">${escapeHtml(item.note || "-")}</span>`;
     if (activeLoan && item.status !== "Ready") {
+      const statusLabel = activeLoan.status === "Disetujui"
+        ? `<span class="inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 ml-1">Menunggu Ambil</span>`
+        : "";
       infoHtml = `
         <div class="space-y-1 text-xs">
-          <div>Peminjam: <strong class="text-white font-black text-sm tracking-wide">${escapeHtml(activeLoan.borrower)}</strong></div>
+          <div>Peminjam: <strong class="text-white font-black text-sm tracking-wide">${escapeHtml(activeLoan.borrower)}</strong>${statusLabel}</div>
           <div>Sisa waktu: ${getRemainingDaysInfo(activeLoan.end_date)}</div>
         </div>
       `;
@@ -369,64 +601,149 @@ async function renderPublicEquipment() {
   }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada data alat.</td></tr>`;
 }
 
-// --- HALAMAN FORM PINJAM ---
-async function renderLoanDropdown() {
-  const select = document.getElementById("loan-item");
-  const { data } = await sb.from("equipment").select("*").eq("status", "Ready").order("id", { ascending: true });
-  if (!data || data.length === 0) {
-    select.innerHTML = `<option value="">Semua alat sedang tidak tersedia</option>`;
+// --- HALAMAN FORM PINJAM (MULTI ALAT, TANPA FOTO) ---
+async function renderLoanEquipmentList() {
+  const container = document.getElementById("loan-items-container");
+  const { data, error } = await sb.from("equipment").select("*").eq("status", "Ready").order("id", { ascending: true });
+
+  if (error) {
+    cachedReadyEquipment = [];
+    container.innerHTML = `<p class="text-xs text-rose-300 p-2">Gagal memuat daftar alat (cek koneksi Supabase).</p>`;
+    updateLoanSelectedCount();
     return;
   }
-  select.innerHTML = data.map(e =>
-    `<option value="${e.id}" data-name="${escapeHtml(e.name)}">${escapeHtml(e.code)} — ${escapeHtml(e.name)}</option>`
-  ).join("");
+
+  cachedReadyEquipment = data || [];
+  const readySet = new Set(cachedReadyEquipment.map(item => item.id));
+  selectedLoanEquipmentIds.forEach(id => {
+    if (!readySet.has(id)) selectedLoanEquipmentIds.delete(id);
+  });
+
+  filterLoanCheckboxes();
+  updateLoanSelectedCount();
+}
+
+function filterLoanCheckboxes() {
+  const container = document.getElementById("loan-items-container");
+  const q = (document.getElementById("loan-item-search")?.value || "").trim().toLowerCase();
+
+  if (cachedReadyEquipment.length === 0) {
+    container.innerHTML = `<p class="text-xs text-white/60 p-2">Semua alat sedang tidak tersedia saat ini.</p>`;
+    return;
+  }
+
+  const filtered = cachedReadyEquipment.filter(item => {
+    if (!q) return true;
+    return `${item.code} ${item.name} ${item.category}`.toLowerCase().includes(q);
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p class="text-xs text-white/60 p-2">Tidak ada alat yang cocok dengan pencarian.</p>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(item => {
+    const checked = selectedLoanEquipmentIds.has(item.id);
+    return `
+      <label class="flex items-center gap-3 p-2.5 rounded-lg border transition cursor-pointer ${checked ? 'bg-blue-500/20 border-blue-400/60' : 'bg-ssc-navy/40 border-white/10 hover:border-white/30'}">
+        <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleLoanEquipment(${item.id}, this)" class="h-4 w-4 accent-blue-400 shrink-0" />
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-[11px] text-blue-300 font-bold">${escapeHtml(item.code)}</span>
+            <span class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.name)}</span>
+          </div>
+          <p class="text-[11px] text-blue-200/70">${escapeHtml(item.category)}</p>
+        </div>
+      </label>
+    `;
+  }).join("");
+}
+
+function toggleLoanEquipment(id, checkbox) {
+  if (checkbox.checked) {
+    selectedLoanEquipmentIds.add(id);
+  } else {
+    selectedLoanEquipmentIds.delete(id);
+  }
+
+  const label = checkbox.closest("label");
+  if (label) {
+    label.classList.toggle("bg-blue-500/20", checkbox.checked);
+    label.classList.toggle("border-blue-400/60", checkbox.checked);
+    label.classList.toggle("bg-ssc-navy/40", !checkbox.checked);
+    label.classList.toggle("border-white/10", !checkbox.checked);
+  }
+
+  updateLoanSelectedCount();
+}
+
+function updateLoanSelectedCount() {
+  const el = document.getElementById("loan-selected-count");
+  if (el) el.textContent = `${selectedLoanEquipmentIds.size} alat dipilih`;
 }
 
 async function submitLoanRequest(e) {
   e.preventDefault();
   const btn = document.getElementById("loan-submit-btn");
-  const select = document.getElementById("loan-item");
-  const equipmentId = Number(select.value);
-  const equipmentName = select.options[select.selectedIndex]?.dataset?.name || "";
-  const photoFile = selectedBeforePhoto;
-
+  const selectedIds = Array.from(selectedLoanEquipmentIds);
   const startRaw = document.getElementById("loan-start").value;
   const endRaw = document.getElementById("loan-end").value;
   const startIso = dmyToIso(startRaw);
   const endIso = dmyToIso(endRaw);
 
-  if (!equipmentId) return alert("Pilih alat yang tersedia.");
+  if (selectedIds.length === 0) return alert("Pilih minimal satu alat yang tersedia.");
   if (!startIso || !endIso) return alert("Pilih tanggal pinjam dan kembali dari kalender.");
   if (endIso < startIso) {
     return alert("Tanggal kembali tidak boleh lebih awal dari tanggal pinjam!");
   }
-  if (!photoFile) return alert("Wajib mengambil atau memilih foto kondisi alat sebelum dipinjam.");
 
   btn.disabled = true;
-  btn.textContent = "Mengompres WebP & Mengirim...";
+  btn.textContent = "Memeriksa & Mengirim...";
 
   try {
-    const photoBeforeUrl = await convertToWebPAndUpload(photoFile, "sebelum");
+    // Cek ulang status alat terbaru di DB sebelum insert
+    const { data: liveItems, error: liveErr } = await sb
+      .from("equipment")
+      .select("id, name, status")
+      .in("id", selectedIds);
 
-    const { error } = await sb.from("loans").insert([{
-      borrower: document.getElementById("loan-name").value.trim(),
-      phone: document.getElementById("loan-phone").value.trim(),
-      equipment_id: equipmentId,
-      equipment_name: equipmentName,
+    if (liveErr) throw new Error(liveErr.message);
+
+    const unavailable = (liveItems || []).filter(item => item.status !== "Ready");
+    if (unavailable.length > 0) {
+      const names = unavailable.map(u => u.name).join(", ");
+      await renderLoanEquipmentList();
+      throw new Error(`Beberapa alat baru saja tidak tersedia: ${names}. Silakan cek kembali pilihanmu.`);
+    }
+
+    if (!liveItems || liveItems.length !== selectedIds.length) {
+      await renderLoanEquipmentList();
+      throw new Error("Ada alat yang baru saja dihapus dari inventaris. Silakan pilih ulang.");
+    }
+
+    const batchId = generateBatchId();
+    const borrower = document.getElementById("loan-name").value.trim();
+    const phone = document.getElementById("loan-phone").value.trim();
+    const note = document.getElementById("loan-note").value.trim();
+
+    const rows = liveItems.map(item => ({
+      batch_id: batchId,
+      borrower,
+      phone,
+      equipment_id: item.id,
+      equipment_name: item.name,
       start_date: startIso,
       end_date: endIso,
-      note: document.getElementById("loan-note").value.trim(),
-      photo_before_url: photoBeforeUrl,
+      note,
       status: "Menunggu"
-    }]);
+    }));
 
+    const { error } = await sb.from("loans").insert(rows);
     if (error) throw new Error(error.message);
 
     e.target.reset();
-    selectedBeforePhoto = null;
-    document.getElementById("loan-photo-camera").value = "";
-    document.getElementById("loan-photo-gallery").value = "";
-    document.getElementById("loan-photo-before-name").classList.add("hidden");
+    selectedLoanEquipmentIds.clear();
+    await renderLoanEquipmentList();
 
     if (fpStart && fpEnd) {
       const today = new Date();
@@ -437,10 +754,10 @@ async function submitLoanRequest(e) {
     }
 
     const fb = document.getElementById("loan-feedback");
-    fb.textContent = "Pengajuan & foto WebP berhasil dikirim! Menunggu persetujuan Moderator.";
+    fb.textContent = `Pengajuan untuk ${rows.length} alat berhasil dikirim! Menunggu persetujuan Owner/Moderator.`;
     fb.classList.remove("hidden");
     if (feedbackTimer) clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => fb.classList.add("hidden"), 5000);
+    feedbackTimer = setTimeout(() => fb.classList.add("hidden"), 6000);
   } catch (err) {
     alert("Gagal mengirim pengajuan: " + err.message);
   } finally {
@@ -449,41 +766,164 @@ async function submitLoanRequest(e) {
   }
 }
 
-// --- LOGIN / LOGOUT ---
-async function handleLogin(e) {
-  e.preventDefault();
-  const username = document.getElementById("login-user").value.trim();
-  const password = document.getElementById("login-pass").value;
+// --- HALAMAN AMBIL MANDIRI (#ambil?token=...) ---
+async function renderSelfPickupPage(token) {
+  activeSelfPickupToken = (token || "").trim();
+  activeSelfPickupItems = [];
+  clearPhotoStore("self");
 
-  const { data, error } = await sb.from("users")
+  const loadingEl = document.getElementById("ambil-loading");
+  const errorEl = document.getElementById("ambil-error");
+  const errorMsg = document.getElementById("ambil-error-msg");
+  const formEl = document.getElementById("ambil-form-wrap");
+  const successEl = document.getElementById("ambil-success");
+
+  loadingEl.classList.remove("hidden");
+  errorEl.classList.add("hidden");
+  formEl.classList.add("hidden");
+  successEl.classList.add("hidden");
+
+  if (!activeSelfPickupToken || activeSelfPickupToken.length < 16) {
+    loadingEl.classList.add("hidden");
+    errorMsg.textContent = "Link pengambilan tidak lengkap atau salah.";
+    errorEl.classList.remove("hidden");
+    return;
+  }
+
+  const { data, error } = await sb.rpc("get_self_pickup_batch", { p_token: activeSelfPickupToken });
+  loadingEl.classList.add("hidden");
+
+  if (error || !Array.isArray(data) || data.length === 0) {
+    errorMsg.textContent = error
+      ? "Gagal memeriksa link. Coba refresh halaman."
+      : "Link tidak ditemukan, sudah pernah digunakan, atau sudah kedaluwarsa.";
+    errorEl.classList.remove("hidden");
+    return;
+  }
+
+  activeSelfPickupItems = data;
+  const first = data[0];
+  document.getElementById("ambil-borrower").textContent = first.borrower;
+  document.getElementById("ambil-dates").textContent = `${isoToDmy(first.start_date)} s/d ${isoToDmy(first.end_date)}`;
+  document.getElementById("ambil-note").textContent = first.note || "-";
+
+  const listEl = document.getElementById("ambil-items-list");
+  listEl.innerHTML = data.map(item => `
+    <div class="bg-ssc-navy/70 border border-white/15 rounded-xl p-4 space-y-3">
+      <div>
+        <span class="font-mono text-[11px] font-bold text-blue-300">${escapeHtml(item.equipment_code)}</span>
+        <h3 class="text-sm sm:text-base font-extrabold text-white">${escapeHtml(item.equipment_name)}</h3>
+      </div>
+      ${renderPhotoPickerHtml("self", item.id, "Foto Close-Up Kondisi Alat (Wajib)")}
+    </div>
+  `).join("");
+
+  formEl.classList.remove("hidden");
+}
+
+async function submitSelfPickup(e) {
+  e.preventDefault();
+  const btn = document.getElementById("ambil-submit-btn");
+  const missing = activeSelfPickupItems.filter(item => !photoStore.self[item.id]?.file);
+
+  if (missing.length > 0) {
+    return alert(`Masih ada alat yang belum difoto: ${missing.map(m => m.equipment_name).join(", ")}`);
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Mengompres WebP & Mengirim...";
+
+  try {
+    const uploadedPayload = [];
+    for (const item of activeSelfPickupItems) {
+      const url = await convertToWebPAndUpload(
+        photoStore.self[item.id].file,
+        `sebelum-${item.id}`,
+        "mandiri"
+      );
+      uploadedPayload.push({
+        loan_id: item.id,
+        photo_before_url: url
+      });
+    }
+
+    const { error } = await sb.rpc("submit_self_pickup_photos", {
+      p_token: activeSelfPickupToken,
+      p_photos: uploadedPayload
+    });
+
+    if (error) throw new Error(error.message);
+
+    clearPhotoStore("self");
+    document.getElementById("ambil-form-wrap").classList.add("hidden");
+    document.getElementById("ambil-success").classList.remove("hidden");
+  } catch (err) {
+    alert("Gagal menyimpan foto pengambilan: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Konfirmasi Ambil & Kirim Semua Foto";
+  }
+}
+
+// --- SUPABASE AUTH: LOGIN / LOGOUT / SESSION ---
+async function syncCurrentUserFromSession() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session?.user) {
+    currentUser = null;
+    return null;
+  }
+
+  const { data: profile, error } = await sb
+    .from("admin_profiles")
     .select("username, role")
-    .eq("username", username)
-    .eq("password", password)
+    .eq("id", session.user.id)
     .maybeSingle();
 
+  if (error || !profile) {
+    currentUser = null;
+    return null;
+  }
+
+  currentUser = {
+    id: session.user.id,
+    email: session.user.email,
+    username: profile.username,
+    role: profile.role
+  };
+  return currentUser;
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const email = document.getElementById("login-user").value.trim();
+  const password = document.getElementById("login-pass").value;
   const err = document.getElementById("login-error");
+
+  const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
-    err.textContent = "Error koneksi Supabase: " + error.message;
+    err.textContent = "Login gagal: email atau password salah.";
     err.classList.remove("hidden");
     return;
   }
-  if (!data) {
-    err.textContent = "Username atau password salah.";
+
+  const profile = await syncCurrentUserFromSession();
+  if (!profile) {
+    await sb.auth.signOut();
+    err.textContent = "Akun berhasil login, tapi belum terdaftar di tabel admin_profiles.";
     err.classList.remove("hidden");
     return;
   }
 
   err.classList.add("hidden");
   document.getElementById("login-pass").value = "";
-  currentUser = data;
-  sessionStorage.setItem("ssc_user", JSON.stringify(currentUser));
   renderAdminView();
 }
 
-function handleLogout() {
+async function handleLogout() {
+  await sb.auth.signOut();
   currentUser = null;
-  sessionStorage.removeItem("ssc_user");
   cachedLoans = [];
+  cachedBatches = [];
   cachedEquipment = [];
   cachedTalents = [];
   cachedUsers = [];
@@ -496,15 +936,18 @@ function handleLogout() {
   renderAdminView();
 }
 
-function renderAdminView() {
+async function renderAdminView() {
   const loginBox = document.getElementById("admin-login-box");
   const dash = document.getElementById("admin-dashboard");
+
+  await syncCurrentUserFromSession();
 
   if (!currentUser) {
     loginBox.classList.remove("hidden");
     dash.classList.add("hidden");
     return;
   }
+
   loginBox.classList.add("hidden");
   dash.classList.remove("hidden");
 
@@ -522,8 +965,9 @@ function renderAdminView() {
     }
   }
 
-  renderAdminLogs();
+  await loadTalentRoles();
   renderAdminEquipment();
+  renderAdminLogs();
   renderAdminTalents();
   if (currentUser.role === "Owner") {
     renderAdminUsers();
@@ -546,7 +990,43 @@ function switchAdminTab(tab) {
   active.classList.add("bg-white", "text-[#0f1d45]");
 }
 
-// --- MODERATOR: LOG KELUAR-MASUK ---
+// --- MODERATOR: GROUPING BATCH & LOG KELUAR-MASUK ---
+function groupLoansIntoBatches(loans) {
+  const map = new Map();
+  loans.forEach(l => {
+    const key = l.batch_id || `legacy-${l.id}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        batchKey: key,
+        borrower: l.borrower,
+        phone: l.phone,
+        note: l.note,
+        start_date: l.start_date,
+        end_date: l.end_date,
+        maxId: l.id,
+        items: []
+      });
+    }
+    const batch = map.get(key);
+    batch.items.push(l);
+    if (l.id > batch.maxId) batch.maxId = l.id;
+  });
+
+  const list = Array.from(map.values());
+  list.forEach(b => b.items.sort((a, z) => a.id - z.id));
+  list.sort((a, z) => z.maxId - a.maxId);
+  return list;
+}
+
+function getBatchOverallStatus(batch) {
+  const statuses = new Set(batch.items.map(i => i.status));
+  if (statuses.has("Menunggu")) return "Menunggu";
+  if (statuses.has("Disetujui")) return "Disetujui";
+  if (statuses.has("Dipinjam")) return "Dipinjam";
+  if (statuses.has("Kembali")) return "Kembali";
+  return "Ditolak";
+}
+
 async function renderAdminLogs() {
   const tbody = document.getElementById("admin-log-list");
   const { data, error } = await sb.from("loans").select("*").order("id", { ascending: false });
@@ -556,186 +1036,561 @@ async function renderAdminLogs() {
   }
 
   cachedLoans = data;
-  tbody.innerHTML = data.map(l => {
-    const beforeUrl = normalizeUrl(l.photo_before_url);
-    const afterUrl = normalizeUrl(l.photo_after_url);
+  cachedBatches = groupLoansIntoBatches(data);
 
-    const photoLinks = [];
-    if (beforeUrl) {
-      photoLinks.push(`<a href="${escapeHtml(beforeUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-blue-300 hover:text-white">Foto Sebelum</a>`);
-    }
-    if (afterUrl) {
-      photoLinks.push(`<a href="${escapeHtml(afterUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-emerald-300 hover:text-white">Foto Sesudah</a>`);
-    }
+  tbody.innerHTML = cachedBatches.map((batch, bIdx) => {
+    const overallStatus = getBatchOverallStatus(batch);
+    const activeTokenItem = batch.items.find(i => i.status === "Disetujui" && i.pickup_token);
 
-    let checkInfo = "";
-    if (l.status === "Kembali") {
-      const condBadge = l.return_condition === "Aman" ? "text-emerald-300" : "text-amber-300";
-      checkInfo = `
-        <div class="text-[11px] mt-1 space-y-0.5">
-          <div class="${condBadge} font-bold">Kondisi: ${escapeHtml(l.return_condition || "-")}</div>
-          <div class="text-blue-200">Diterima oleh: <strong class="text-white">${escapeHtml(l.received_by || "-")}</strong></div>
-          ${l.return_note ? `<div class="text-white/70">${escapeHtml(l.return_note)}</div>` : ""}
+    const itemsHtml = batch.items.map(l => {
+      const beforeUrl = normalizeUrl(l.photo_before_url);
+      const afterUrl = normalizeUrl(l.photo_after_url);
+      const links = [];
+      if (beforeUrl) links.push(`<a href="${escapeHtml(beforeUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-blue-300 hover:text-white">Sebelum</a>`);
+      if (afterUrl) links.push(`<a href="${escapeHtml(afterUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-emerald-300 hover:text-white">Sesudah</a>`);
+
+      let tag = "";
+      if (l.status === "Ditolak") {
+        tag = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 ml-1">Ditolak</span>`;
+      } else if (l.status === "Disetujui") {
+        tag = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">Menunggu Ambil</span>`;
+      } else if (l.status === "Kembali") {
+        const cClass = l.return_condition === "Aman" ? "text-emerald-300" : "text-amber-300";
+        tag = `<span class="text-[10px] font-bold ${cClass} ml-1">• ${escapeHtml(l.return_condition || "Kembali")}</span>`;
+      }
+
+      const nameStyle = l.status === "Ditolak" ? "text-white/45 line-through" : "text-white font-semibold";
+      return `
+        <div class="py-1 border-b border-white/5 last:border-b-0">
+          <div class="text-xs ${nameStyle}">${escapeHtml(l.equipment_name)}${tag}</div>
+          ${links.length > 0 ? `<div class="text-[11px] flex gap-2 mt-0.5">${links.join("")}</div>` : ""}
+          ${l.return_note ? `<div class="text-[11px] text-white/60">Catatan kembali: ${escapeHtml(l.return_note)}</div>` : ""}
         </div>
       `;
-    } else if (l.status === "Dipinjam") {
-      checkInfo = `<div class="text-[11px] mt-1">${getRemainingDaysInfo(l.end_date)}</div>`;
+    }).join("");
+
+    let statusInfo = `<span class="text-xs font-extrabold uppercase">${escapeHtml(overallStatus)}</span>`;
+    if (overallStatus === "Dipinjam") {
+      const sample = batch.items.find(i => i.status === "Dipinjam");
+      statusInfo += `<div class="text-[11px] mt-1">${getRemainingDaysInfo(batch.end_date)}</div>`;
+      if (sample?.handover_by) {
+        statusInfo += `<div class="text-[11px] text-blue-200 mt-1">Serah terima: <strong class="text-white">${escapeHtml(sample.handover_by)}</strong></div>`;
+      }
+    } else if (overallStatus === "Disetujui") {
+      statusInfo += `<div class="text-[11px] text-emerald-300 mt-1">Alat sudah dibooking, menunggu foto Ambil Mandiri.</div>`;
+    } else if (overallStatus === "Kembali") {
+      const sample = batch.items.find(i => i.status === "Kembali");
+      if (sample?.received_by) {
+        statusInfo += `<div class="text-[11px] text-blue-200 mt-1">Diterima: <strong class="text-white">${escapeHtml(sample.received_by)}</strong></div>`;
+      }
     }
 
     let actions = `<span class="text-xs text-white/50">Selesai</span>`;
-    if (l.status === "Menunggu") {
+    if (overallStatus === "Menunggu") {
       actions = `
-        <div class="flex flex-wrap gap-1">
-          <button onclick="updateLoanStatus(${l.id}, 'Dipinjam')" class="text-xs font-bold px-2.5 py-1 rounded bg-white text-[#0f1d45]">Setujui</button>
-          <button onclick="updateLoanStatus(${l.id}, 'Ditolak')" class="text-xs font-bold px-2.5 py-1 rounded border border-white/30 text-white">Tolak</button>
+        <div class="flex flex-col gap-1.5">
+          <button onclick="openApprovalModal(${bIdx}, 'new')" class="text-xs font-bold px-2.5 py-1.5 rounded bg-white text-[#0f1d45] hover:bg-blue-100">Proses / Setujui</button>
+          <button onclick="rejectEntireBatch(${bIdx})" class="text-xs font-bold px-2.5 py-1 rounded border border-white/30 text-white hover:bg-rose-500/30">Tolak Semua</button>
         </div>
       `;
-    } else if (l.status === "Dipinjam") {
+    } else if (overallStatus === "Disetujui") {
       actions = `
-        <div class="flex flex-wrap gap-1">
-          <button onclick="openReturnModal(${l.id})" class="text-xs font-bold px-2.5 py-1 rounded bg-blue-500 text-white">Tandai Kembali</button>
-          <button onclick="cancelApprovedLoan(${l.id})" class="text-xs font-bold px-2.5 py-1 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500 hover:text-white">Batalkan</button>
+        <div class="flex flex-col gap-1.5">
+          ${activeTokenItem ? `<button onclick="showExistingPickupLink(${bIdx})" class="text-xs font-bold px-2.5 py-1.5 rounded bg-emerald-500 text-black hover:bg-emerald-400">Link Ambil Mandiri</button>` : ""}
+          <button onclick="openApprovalModal(${bIdx}, 'existing')" class="text-xs font-bold px-2.5 py-1 rounded bg-white text-[#0f1d45] hover:bg-blue-100">Upload Foto Admin</button>
+          <button onclick="cancelApprovedBatch(${bIdx})" class="text-xs font-bold px-2.5 py-1 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500 hover:text-white">Batalkan</button>
         </div>
       `;
-    } else if (l.status === "Ditolak") {
+    } else if (overallStatus === "Dipinjam") {
       actions = `
-        <button onclick="updateLoanStatus(${l.id}, 'Menunggu')" class="text-xs font-bold px-2.5 py-1 rounded border border-white/30 text-blue-200 hover:bg-white hover:text-[#0f1d45]">Buka Kembali</button>
+        <div class="flex flex-col gap-1.5">
+          <button onclick="openReturnModal(${bIdx})" class="text-xs font-bold px-2.5 py-1.5 rounded bg-blue-500 text-white hover:bg-blue-400">Tandai Kembali</button>
+          <button onclick="cancelApprovedBatch(${bIdx})" class="text-xs font-bold px-2.5 py-1 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500 hover:text-white">Batalkan</button>
+        </div>
+      `;
+    } else if (overallStatus === "Ditolak") {
+      actions = `
+        <div class="flex flex-col gap-1.5">
+          <span class="text-xs text-rose-300/80">Ditolak</span>
+          <button onclick="reopenRejectedBatch(${bIdx})" class="text-xs font-bold px-2.5 py-1 rounded border border-white/30 text-blue-200 hover:bg-white hover:text-[#0f1d45]">Buka Kembali</button>
+        </div>
       `;
     }
 
     return `
       <tr>
         <td class="px-4 py-3 align-top">
-          <div class="font-black text-white">${escapeHtml(l.borrower)}</div>
-          <div class="text-xs text-blue-200">${escapeHtml(l.phone)} • ${escapeHtml(l.note)}</div>
+          <div class="font-black text-white">${escapeHtml(batch.borrower)}</div>
+          <div class="text-xs text-blue-200">${escapeHtml(batch.phone)}</div>
+          <div class="text-[11px] text-white/70 mt-0.5">${escapeHtml(batch.note || "-")}</div>
+          <div class="text-[10px] font-bold text-blue-300/80 mt-1 uppercase">${batch.items.length} alat dalam 1 pengajuan</div>
         </td>
-        <td class="px-4 py-3 align-top">
-          <div class="font-semibold">${escapeHtml(l.equipment_name)}</div>
-          <div class="text-[11px] flex gap-3 mt-1">${photoLinks.join(" • ") || "<span class='text-white/40'>Tanpa foto</span>"}</div>
-        </td>
-        <td class="px-4 py-3 align-top text-xs text-blue-200 whitespace-nowrap">${escapeHtml(isoToDmy(l.start_date))}<br/>s/d ${escapeHtml(isoToDmy(l.end_date))}</td>
-        <td class="px-4 py-3 align-top">
-          <span class="text-xs font-extrabold uppercase">${escapeHtml(l.status)}</span>
-          ${checkInfo}
-        </td>
-        <td class="px-4 py-3 align-top">${actions}</td>
+        <td class="px-4 py-3 align-top min-w-[210px]">${itemsHtml}</td>
+        <td class="px-4 py-3 align-top text-xs text-blue-200 whitespace-nowrap">${escapeHtml(isoToDmy(batch.start_date))}<br/>s/d ${escapeHtml(isoToDmy(batch.end_date))}</td>
+        <td class="px-4 py-3 align-top">${statusInfo}</td>
+        <td class="px-4 py-3 align-top min-w-[140px]">${actions}</td>
       </tr>
     `;
   }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada log peminjaman.</td></tr>`;
 }
 
-async function updateLoanStatus(loanId, newStatus) {
-  const loan = cachedLoans.find(l => l.id === loanId);
-  if (!loan) return;
+async function rejectEntireBatch(batchIdx) {
+  const batch = cachedBatches[batchIdx];
+  if (!batch) return;
+  const pendingIds = batch.items.filter(i => i.status === "Menunggu").map(i => i.id);
+  if (pendingIds.length === 0) return;
 
-  const { error } = await sb.from("loans").update({ status: newStatus }).eq("id", loanId);
-  if (error) return alert("Gagal memperbarui status peminjaman: " + error.message);
+  if (!confirm(`Tolak semua pengajuan (${pendingIds.length} alat) dari "${batch.borrower}"?`)) return;
 
-  if (loan.equipment_id && newStatus === "Dipinjam") {
-    const { error: eqErr } = await sb.from("equipment").update({
-      status: "Tidak Tersedia",
-      note: `Dipinjam oleh ${loan.borrower}`
-    }).eq("id", loan.equipment_id);
-    if (eqErr) alert("Status peminjaman berubah, namun status alat gagal diperbarui: " + eqErr.message);
-  }
+  const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", pendingIds).eq("status", "Menunggu");
+  if (error) return alert("Gagal menolak pengajuan: " + error.message);
+
   renderAdminLogs();
-  renderAdminEquipment();
 }
 
-async function cancelApprovedLoan(loanId) {
-  const loan = cachedLoans.find(l => l.id === loanId);
-  if (!loan) return;
+async function reopenRejectedBatch(batchIdx) {
+  const batch = cachedBatches[batchIdx];
+  if (!batch) return;
+  const rejectedIds = batch.items.filter(i => i.status === "Ditolak").map(i => i.id);
+  if (rejectedIds.length === 0) return;
 
-  const yakin = confirm("Batalkan persetujuan ini? Status pengajuan akan kembali ke 'Menunggu' dan alat kembali 'Ready'.");
-  if (!yakin) return;
+  if (!confirm(`Buka kembali pengajuan (${rejectedIds.length} alat) dari "${batch.borrower}" ke status Menunggu?`)) return;
 
-  const { error } = await sb.from("loans").update({ status: "Menunggu" }).eq("id", loanId);
+  const { error } = await sb.from("loans").update({ status: "Menunggu" }).in("id", rejectedIds).eq("status", "Ditolak");
+  if (error) return alert("Gagal membuka kembali pengajuan: " + error.message);
+
+  renderAdminLogs();
+}
+
+// --- MODAL PERSETUJUAN SEBAGIAN / SERAH TERIMA LANGSUNG / LINK MANDIRI ---
+async function openApprovalModal(batchIdx, modeType = "new") {
+  const batch = cachedBatches[batchIdx];
+  if (!batch) return;
+
+  clearPhotoStore("approval");
+
+  const targetStatus = modeType === "existing" ? "Disetujui" : "Menunggu";
+  const targetItems = batch.items.filter(i => i.status === targetStatus);
+  if (targetItems.length === 0) return;
+
+  const eqIds = targetItems.map(i => i.equipment_id).filter(Boolean);
+  const liveStatusMap = {};
+  if (eqIds.length > 0) {
+    const { data: eqRows } = await sb.from("equipment").select("id, status, code").in("id", eqIds);
+    (eqRows || []).forEach(r => {
+      liveStatusMap[r.id] = r;
+    });
+  }
+
+  activeApprovalBatch = { batch, modeType, items: targetItems, liveStatusMap };
+
+  document.getElementById("approval-modal-subtitle").textContent = modeType === "existing"
+    ? "Serah Terima Langsung (Batalkan Link Mandiri)"
+    : "Proses Pengajuan & Serah Terima";
+  document.getElementById("approval-modal-title").textContent = modeType === "existing"
+    ? "Upload Foto Kondisi Awal."
+    : "Setujui Alat & Pilih Metode.";
+  document.getElementById("approval-modal-borrower").textContent =
+    `${batch.borrower} (${isoToDmy(batch.start_date)} s/d ${isoToDmy(batch.end_date)})`;
+
+  const modeSection = document.getElementById("approval-mode-section");
+  const directRadio = document.querySelector('input[name="approval-mode"][value="direct"]');
+  if (directRadio) directRadio.checked = true;
+
+  if (modeType === "existing") {
+    modeSection.classList.add("hidden");
+  } else {
+    modeSection.classList.remove("hidden");
+  }
+
+  renderApprovalModalItems();
+  onApprovalModeChange();
+  document.getElementById("approval-modal").classList.remove("hidden");
+}
+
+function renderApprovalModalItems() {
+  if (!activeApprovalBatch) return;
+  const { items, modeType, liveStatusMap } = activeApprovalBatch;
+  const listEl = document.getElementById("approval-items-list");
+
+  listEl.innerHTML = items.map(item => {
+    const eqInfo = liveStatusMap[item.equipment_id];
+    const isUnavailable = modeType === "new" && (!eqInfo || eqInfo.status !== "Ready");
+    const statusLabel = eqInfo ? eqInfo.status : "Tidak ditemukan";
+    const codeLabel = eqInfo?.code || "-";
+
+    return `
+      <div class="rounded-xl border p-3.5 space-y-2.5 ${isUnavailable ? 'bg-rose-500/10 border-rose-400/30 opacity-75' : 'bg-ssc-black/60 border-white/15'}">
+        <label class="flex items-start gap-2.5 ${isUnavailable || modeType === 'existing' ? 'cursor-default' : 'cursor-pointer'}">
+          <input
+            type="checkbox"
+            id="approve-check-${item.id}"
+            data-loan-id="${item.id}"
+            class="approval-item-check mt-0.5 h-4 w-4 accent-blue-400 shrink-0"
+            ${isUnavailable ? "disabled" : "checked"}
+            ${modeType === "existing" ? "disabled" : ""}
+            onchange="toggleApprovalItemPhoto(${item.id})"
+          />
+          <div class="flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-[11px] font-bold text-blue-300">${escapeHtml(codeLabel)}</span>
+              <span class="text-sm font-bold text-white">${escapeHtml(item.equipment_name)}</span>
+              ${isUnavailable ? `<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200">Status: ${escapeHtml(statusLabel)} — Auto Tolak</span>` : ""}
+            </div>
+            ${!isUnavailable && modeType === "new" ? `<p class="text-[11px] text-blue-200/70">Hilangkan centang jika alat ini mau ditolak (setujui sebagian).</p>` : ""}
+          </div>
+        </label>
+        <div id="approval-photo-wrap-${item.id}" class="${isUnavailable ? 'hidden' : 'pt-1 border-t border-white/10'}">
+          ${renderPhotoPickerHtml("approval", item.id, "Foto Close-Up Sebelum Dipinjam (Wajib)")}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function getSelectedApprovalMode() {
+  if (activeApprovalBatch?.modeType === "existing") return "direct";
+  return document.querySelector('input[name="approval-mode"]:checked')?.value || "direct";
+}
+
+function onApprovalModeChange() {
+  if (!activeApprovalBatch) return;
+  const mode = getSelectedApprovalMode();
+  const submitBtn = document.getElementById("approval-submit-btn");
+
+  activeApprovalBatch.items.forEach(item => {
+    const check = document.getElementById(`approve-check-${item.id}`);
+    const wrap = document.getElementById(`approval-photo-wrap-${item.id}`);
+    if (!wrap || !check) return;
+    wrap.classList.toggle("hidden", mode === "self" || !check.checked);
+  });
+
+  if (mode === "self") {
+    submitBtn.textContent = "Setujui & Buat Link Mandiri";
+  } else {
+    submitBtn.textContent = activeApprovalBatch.modeType === "existing"
+      ? "Simpan Foto & Mulai Pinjam"
+      : "Setujui & Mulai Pinjam";
+  }
+}
+
+function toggleApprovalItemPhoto(loanId) {
+  const mode = getSelectedApprovalMode();
+  const check = document.getElementById(`approve-check-${loanId}`);
+  const wrap = document.getElementById(`approval-photo-wrap-${loanId}`);
+  if (wrap && check) {
+    wrap.classList.toggle("hidden", mode === "self" || !check.checked);
+  }
+}
+
+function closeApprovalModal() {
+  clearPhotoStore("approval");
+  activeApprovalBatch = null;
+  document.getElementById("approval-modal").classList.add("hidden");
+}
+
+async function submitApprovalModal(e) {
+  e.preventDefault();
+  if (!activeApprovalBatch) return;
+
+  const btn = document.getElementById("approval-submit-btn");
+  const mode = getSelectedApprovalMode();
+  const { batch, modeType, items } = activeApprovalBatch;
+
+  const approvedItems = [];
+  const rejectedItems = [];
+
+  items.forEach(item => {
+    const check = document.getElementById(`approve-check-${item.id}`);
+    if (check && check.checked) {
+      approvedItems.push(item);
+    } else {
+      rejectedItems.push(item);
+    }
+  });
+
+  if (approvedItems.length === 0) {
+    if (!confirm("Tidak ada alat yang dicentang. Tolak semua alat yang menunggu di pengajuan ini?")) return;
+    const rejIds = rejectedItems.map(i => i.id);
+    const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", rejIds).eq("status", "Menunggu");
+    if (error) return alert("Gagal menolak pengajuan: " + error.message);
+    closeApprovalModal();
+    renderAdminLogs();
+    return;
+  }
+
+  if (mode === "direct") {
+    const missing = approvedItems.filter(item => !photoStore.approval[item.id]?.file);
+    if (missing.length > 0) {
+      return alert(`Wajib unggah 1 foto close-up per alat yang disetujui. Belum difoto: ${missing.map(m => m.equipment_name).join(", ")}`);
+    }
+  }
+
+  btn.disabled = true;
+  btn.textContent = mode === "self" ? "Membuat Link..." : "Mengompres WebP & Menyimpan...";
+  const uploadedUrls = [];
+
+  try {
+    const rejectedIds = modeType === "new" ? rejectedItems.map(i => i.id) : [];
+
+    if (mode === "self") {
+      const token = generateSecureToken();
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const { error: rpcErr } = await sb.rpc("approve_loan_batch", {
+        p_mode: "self",
+        p_mode_type: modeType,
+        p_approved: approvedItems.map(i => ({ loan_id: i.id })),
+        p_rejected_ids: rejectedIds,
+        p_token: token,
+        p_expires_at: expiresAt
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+
+      const pickupBatchCopy = {
+        borrower: batch.borrower,
+        phone: batch.phone,
+        itemNames: approvedItems.map(i => i.equipment_name)
+      };
+
+      closeApprovalModal();
+      renderAdminLogs();
+      renderAdminEquipment();
+      openPickupLinkModal(token, pickupBatchCopy);
+    } else {
+      const approvedPayload = [];
+      for (const item of approvedItems) {
+        const photoUrl = await convertToWebPAndUpload(
+          photoStore.approval[item.id].file,
+          `sebelum-${item.id}`
+        );
+        uploadedUrls.push(photoUrl);
+        approvedPayload.push({
+          loan_id: item.id,
+          photo_url: photoUrl
+        });
+      }
+
+      // 1 transaksi atomik di database (jika konflik/gagal, semua rollback & foto baru dihapus aman)
+      const { error: rpcErr } = await sb.rpc("approve_loan_batch", {
+        p_mode: "direct",
+        p_mode_type: modeType,
+        p_approved: approvedPayload,
+        p_rejected_ids: rejectedIds,
+        p_token: null,
+        p_expires_at: null
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+
+      closeApprovalModal();
+      renderAdminLogs();
+      renderAdminEquipment();
+    }
+  } catch (err) {
+    if (uploadedUrls.length > 0) {
+      await deletePhotosFromStorage(uploadedUrls);
+    }
+    alert("Gagal memproses persetujuan: " + err.message);
+  } finally {
+    btn.disabled = false;
+    onApprovalModeChange();
+  }
+}
+
+// --- MODAL LINK AMBIL MANDIRI ---
+function showExistingPickupLink(batchIdx) {
+  const batch = cachedBatches[batchIdx];
+  if (!batch) return;
+  const approvedItems = batch.items.filter(i => i.status === "Disetujui" && i.pickup_token);
+  if (approvedItems.length === 0) return alert("Token ambil mandiri tidak ditemukan.");
+
+  openPickupLinkModal(approvedItems[0].pickup_token, {
+    borrower: batch.borrower,
+    phone: batch.phone,
+    itemNames: approvedItems.map(i => i.equipment_name)
+  });
+}
+
+function openPickupLinkModal(token, info) {
+  const url = buildPickupUrl(token);
+  document.getElementById("pickup-link-input").value = url;
+  document.getElementById("pickup-link-copied").classList.add("hidden");
+
+  const waNumber = normalizeWaNumber(info.phone);
+  const msg = `Halo ${info.borrower}, pengajuan pinjam alat Selat Sunda Creative (${info.itemNames.join(", ")}) sudah disetujui.\n\nKarena ambil mandiri, wajib upload 1 foto close-up per alat lewat link sekali pakai ini sebelum alat dibawa:\n${url}`;
+  const waBtn = document.getElementById("pickup-link-wa-btn");
+  waBtn.href = waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}` : "#";
+
+  document.getElementById("pickup-link-modal").classList.remove("hidden");
+}
+
+function closePickupLinkModal() {
+  document.getElementById("pickup-link-modal").classList.add("hidden");
+}
+
+async function copyPickupLink() {
+  const input = document.getElementById("pickup-link-input");
+  const copied = document.getElementById("pickup-link-copied");
+  try {
+    await navigator.clipboard.writeText(input.value);
+  } catch {
+    input.select();
+    document.execCommand("copy");
+  }
+  copied.classList.remove("hidden");
+}
+
+// --- BATALKAN PERSETUJUAN BATCH (Update DB dulu, baru hapus foto di Storage) ---
+async function cancelApprovedBatch(batchIdx) {
+  const batch = cachedBatches[batchIdx];
+  if (!batch) return;
+  const activeItems = batch.items.filter(i => i.status === "Dipinjam" || i.status === "Disetujui");
+  if (activeItems.length === 0) return;
+
+  if (!confirm(`Batalkan persetujuan ${activeItems.length} alat di batch ini? Status kembali ke 'Menunggu', alat kembali 'Ready', dan foto awal/link mandiri yang ada akan dihapus.`)) {
+    return;
+  }
+
+  const photosToDelete = activeItems.map(i => i.photo_before_url).filter(Boolean);
+
+  const { error } = await sb
+    .from("loans")
+    .update({
+      status: "Menunggu",
+      photo_before_url: null,
+      pickup_token: null,
+      pickup_token_expires_at: null,
+      handover_by: null,
+      picked_up_at: null
+    })
+    .in("id", activeItems.map(i => i.id));
+
   if (error) return alert("Gagal membatalkan persetujuan: " + error.message);
 
-  if (loan.equipment_id) {
-    const { error: eqErr } = await sb.from("equipment").update({
-      status: "Ready",
-      note: `Persetujuan dibatalkan oleh ${currentUser.username}`
-    }).eq("id", loan.equipment_id);
+  const eqIds = activeItems.map(i => i.equipment_id).filter(Boolean);
+  if (eqIds.length > 0) {
+    const { error: eqErr } = await sb
+      .from("equipment")
+      .update({
+        status: "Ready",
+        note: `Persetujuan dibatalkan oleh ${currentUser.username}`
+      })
+      .in("id", eqIds);
     if (eqErr) alert("Status alat gagal dikembalikan ke Ready: " + eqErr.message);
   }
+
+  if (photosToDelete.length > 0) {
+    await deletePhotosFromStorage(photosToDelete);
+  }
+
   renderAdminLogs();
   renderAdminEquipment();
 }
 
-// --- MODAL VERIFIKASI PENGEMBALIAN ---
-function openReturnModal(loanId) {
-  const loan = cachedLoans.find(l => l.id === loanId);
-  if (!loan) return;
+// --- MODAL VERIFIKASI PENGEMBALIAN BATCH (WAJIB BALIK BARENGAN) ---
+function openReturnModal(batchIdx) {
+  const batch = cachedBatches[batchIdx];
+  if (!batch) return;
+  const borrowedItems = batch.items.filter(i => i.status === "Dipinjam");
+  if (borrowedItems.length === 0) return;
 
-  document.getElementById("return-loan-id").value = loan.id;
-  document.getElementById("return-equipment-id").value = loan.equipment_id || "";
-  document.getElementById("return-modal-title").textContent = `Terima: ${loan.equipment_name}`;
+  clearPhotoStore("return");
+  activeReturnBatch = { batch, items: borrowedItems };
+
+  document.getElementById("return-modal-title").textContent = `Terima ${borrowedItems.length} Alat (${batch.borrower})`;
   document.getElementById("return-receiver-name").textContent = `${currentUser.username} (${currentUser.role})`;
-  document.getElementById("return-condition").value = "Aman";
-  document.getElementById("return-note").value = "";
-  selectedAfterPhoto = null;
-  document.getElementById("return-photo-camera").value = "";
-  document.getElementById("return-photo-gallery").value = "";
-  document.getElementById("return-photo-after-name").classList.add("hidden");
+
+  const listEl = document.getElementById("return-items-list");
+  listEl.innerHTML = borrowedItems.map(item => {
+    const beforeUrl = normalizeUrl(item.photo_before_url);
+    return `
+      <div class="bg-ssc-black/60 border border-white/15 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <strong class="text-sm text-white">${escapeHtml(item.equipment_name)}</strong>
+          ${beforeUrl ? `<a href="${escapeHtml(beforeUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold underline text-blue-300 hover:text-white">Lihat Foto Sebelum ↗</a>` : ""}
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-blue-200 mb-1">Kondisi Pengembalian</label>
+          <select id="return-cond-${item.id}" class="w-full bg-ssc-navy border border-white/20 rounded-lg px-2.5 py-2 text-xs text-white">
+            <option value="Aman">Aman &amp; Lengkap (Kembali Ready)</option>
+            <option value="Rusak Ringan">Rusak Ringan (Masuk Maintenance)</option>
+            <option value="Rusak Berat">Rusak Berat (Masuk Maintenance)</option>
+            <option value="Kurang / Hilang">Kurang / Hilang (Masuk Maintenance)</option>
+          </select>
+        </div>
+        ${renderPhotoPickerHtml("return", item.id, "Foto Close-Up Sesudah Kembali (Wajib)")}
+        <div>
+          <input id="return-note-${item.id}" type="text" placeholder="Catatan alat ini (opsional, cth: baterai 2x lengkap)" class="w-full bg-ssc-navy border border-white/20 rounded-lg px-2.5 py-2 text-xs text-white" />
+        </div>
+      </div>
+    `;
+  }).join("");
+
   document.getElementById("return-modal").classList.remove("hidden");
 }
 
 function closeReturnModal() {
+  clearPhotoStore("return");
+  activeReturnBatch = null;
   document.getElementById("return-modal").classList.add("hidden");
 }
 
 async function submitReturnVerification(e) {
   e.preventDefault();
-  const btn = document.getElementById("return-submit-btn");
-  const loanId = Number(document.getElementById("return-loan-id").value);
-  const equipmentId = Number(document.getElementById("return-equipment-id").value);
-  const condition = document.getElementById("return-condition").value;
-  const note = document.getElementById("return-note").value.trim();
-  const photoFile = selectedAfterPhoto;
+  if (!activeReturnBatch) return;
 
-  if (!photoFile) return alert("Wajib mengambil atau memilih foto kondisi sesudah kembali.");
+  const btn = document.getElementById("return-submit-btn");
+  const { items } = activeReturnBatch;
+  const missing = items.filter(item => !photoStore.return[item.id]?.file);
+  if (missing.length > 0) {
+    return alert(`Wajib upload 1 foto close-up sesudah untuk setiap alat. Belum difoto: ${missing.map(m => m.equipment_name).join(", ")}`);
+  }
 
   btn.disabled = true;
-  btn.textContent = "Menyimpan...";
+  btn.textContent = "Mengompres WebP & Menyimpan...";
+  const uploadedUrls = [];
 
   try {
-    const photoAfterUrl = await convertToWebPAndUpload(photoFile, "sesudah");
+    const returnPayload = [];
+    for (const item of items) {
+      const condition = document.getElementById(`return-cond-${item.id}`).value;
+      const note = document.getElementById(`return-note-${item.id}`).value.trim();
 
-    const { error } = await sb.from("loans").update({
-      status: "Kembali",
-      return_condition: condition,
-      return_note: note,
-      received_by: currentUser.username,
-      photo_after_url: photoAfterUrl,
-      returned_at: new Date().toISOString()
-    }).eq("id", loanId);
+      const photoAfterUrl = await convertToWebPAndUpload(
+        photoStore.return[item.id].file,
+        `sesudah-${item.id}`
+      );
+      uploadedUrls.push(photoAfterUrl);
 
-    if (error) throw new Error(error.message);
-
-    if (equipmentId) {
-      const nextEquipStatus = condition === "Aman" ? "Ready" : "Maintenance";
-      const nextNote = condition === "Aman"
-        ? `Kembali Aman — diterima ${currentUser.username}`
-        : `Perlu cek (${condition}) — diterima ${currentUser.username}`;
-      const { error: eqErr } = await sb.from("equipment")
-        .update({ status: nextEquipStatus, note: nextNote })
-        .eq("id", equipmentId);
-      if (eqErr) alert("Data pengembalian tersimpan, namun status alat gagal diperbarui: " + eqErr.message);
+      returnPayload.push({
+        loan_id: item.id,
+        return_condition: condition,
+        return_note: note,
+        photo_after_url: photoAfterUrl
+      });
     }
+
+    // 1 transaksi atomik di database (jika gagal, seluruh rollback & foto baru dihapus aman)
+    const { error } = await sb.rpc("return_loan_batch", {
+      p_items: returnPayload
+    });
+    if (error) throw new Error(error.message);
 
     closeReturnModal();
     renderAdminLogs();
     renderAdminEquipment();
   } catch (err) {
-    alert("Gagal menyimpan verifikasi: " + err.message);
+    if (uploadedUrls.length > 0) {
+      await deletePhotosFromStorage(uploadedUrls);
+    }
+    alert("Gagal menyimpan verifikasi pengembalian: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Simpan & Terima";
+    btn.textContent = "Simpan & Terima Semua";
   }
 }
 
-// --- MODERATOR: KELOLA ALAT (STATUS TERPISAH, EDIT, HAPUS) ---
+// --- MODERATOR: KELOLA ALAT ---
 async function addEquipment(e) {
   e.preventDefault();
   const { error } = await sb.from("equipment").insert([{
@@ -869,10 +1724,11 @@ async function addTalent(e) {
 function openEditTalentModal(id) {
   const t = cachedTalents.find(item => item.id === id);
   if (!t) return;
+  syncRoleDropdowns();
 
   document.getElementById("edit-talent-id").value = t.id;
   document.getElementById("edit-talent-name").value = t.name || "";
-  document.getElementById("edit-talent-role").value = t.role || "Director";
+  document.getElementById("edit-talent-role").value = t.role || cachedRoles[0] || "Director";
   document.getElementById("edit-talent-contact").value = t.contact || "";
   document.getElementById("edit-talent-portfolio").value = t.portfolio_url || "";
   document.getElementById("edit-talent-modal").classList.remove("hidden");
@@ -950,74 +1806,16 @@ async function renderAdminTalents() {
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent.</p>`;
 }
 
-// --- OWNER: KELOLA MODERATOR ---
-async function addModerator(e) {
-  e.preventDefault();
-  const { error } = await sb.from("users").insert([{
-    username: document.getElementById("new-mod-user").value.trim(),
-    password: document.getElementById("new-mod-pass").value,
-    role: "Moderator"
-  }]);
-  if (error) return alert("Gagal: username mungkin sudah dipakai (" + error.message + ").");
-  e.target.reset();
-  renderAdminUsers();
-}
-
-function openEditUserModal(index) {
-  const u = cachedUsers[index];
-  if (!u) return;
-
-  document.getElementById("edit-mod-old-user").value = u.username;
-  document.getElementById("edit-mod-user").value = u.username;
-  document.getElementById("edit-mod-pass").value = "";
-  document.getElementById("edit-user-modal").classList.remove("hidden");
-}
-
-function closeEditUserModal() {
-  document.getElementById("edit-user-modal").classList.add("hidden");
-}
-
-async function submitEditModerator(e) {
-  e.preventDefault();
-  const btn = document.getElementById("edit-mod-btn");
-  const oldUsername = document.getElementById("edit-mod-old-user").value;
-  const newUsername = document.getElementById("edit-mod-user").value.trim();
-  const newPassword = document.getElementById("edit-mod-pass").value;
-
-  const payload = { username: newUsername };
-  if (newPassword) payload.password = newPassword;
-
-  btn.disabled = true;
-  btn.textContent = "Menyimpan...";
-
-  try {
-    const { error } = await sb.from("users").update(payload).eq("username", oldUsername);
-    if (error) throw new Error(error.message);
-    closeEditUserModal();
-    renderAdminUsers();
-  } catch (err) {
-    alert("Gagal update moderator: " + err.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Simpan";
-  }
-}
-
-async function deleteUser(index) {
-  const u = cachedUsers[index];
-  if (!u || u.role === "Owner" || u.username.toLowerCase() === "owner") return;
-  if (!confirm(`Hapus akun moderator "${u.username}"?`)) return;
-
-  const { error } = await sb.from("users").delete().eq("username", u.username);
-  if (error) return alert("Gagal menghapus akun: " + error.message);
-  renderAdminUsers();
-}
-
+// --- OWNER: KELOLA PROFIL MODERATOR (Supabase Auth) ---
 async function renderAdminUsers() {
   const container = document.getElementById("admin-user-list");
-  const { data, error } = await sb.from("users").select("username, role").order("id", { ascending: true });
+  const { data, error } = await sb
+    .from("admin_profiles")
+    .select("id, username, role")
+    .order("username", { ascending: true });
+
   if (error || !data) {
-    container.innerHTML = `<p class="text-sm text-rose-300">Gagal memuat daftar akun.</p>`;
+    container.innerHTML = `<p class="text-sm text-rose-300">Gagal memuat daftar profil admin.</p>`;
     return;
   }
 
@@ -1035,9 +1833,63 @@ async function renderAdminUsers() {
   `).join("");
 }
 
+function openEditUserModal(index) {
+  const u = cachedUsers[index];
+  if (!u) return;
+
+  document.getElementById("edit-mod-id").value = u.id;
+  document.getElementById("edit-mod-user").value = u.username;
+  document.getElementById("edit-user-modal").classList.remove("hidden");
+}
+
+function closeEditUserModal() {
+  document.getElementById("edit-user-modal").classList.add("hidden");
+}
+
+async function submitEditModerator(e) {
+  e.preventDefault();
+  const btn = document.getElementById("edit-mod-btn");
+  const userId = document.getElementById("edit-mod-id").value;
+  const newUsername = document.getElementById("edit-mod-user").value.trim();
+
+  btn.disabled = true;
+  btn.textContent = "Menyimpan...";
+
+  try {
+    const { error } = await sb
+      .from("admin_profiles")
+      .update({ username: newUsername })
+      .eq("id", userId);
+    if (error) throw new Error(error.message);
+
+    closeEditUserModal();
+    renderAdminUsers();
+  } catch (err) {
+    alert("Gagal update nama moderator: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Simpan";
+  }
+}
+
+async function deleteUser(index) {
+  const u = cachedUsers[index];
+  if (!u || u.role === "Owner") return;
+  if (!confirm(`Hapus profil moderator "${u.username}"? Akses dashboard langsung tercabut (email login bisa sekalian dihapus di Supabase Auth).`)) return;
+
+  const { error } = await sb.from("admin_profiles").delete().eq("id", u.id);
+  if (error) return alert("Gagal menghapus profil: " + error.message);
+
+  renderAdminUsers();
+}
+
 // Jalankan routing awal setelah DOM siap
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", handleRouteFromUrl);
+  document.addEventListener("DOMContentLoaded", () => {
+    loadTalentRoles();
+    handleRouteFromUrl();
+  });
 } else {
+  loadTalentRoles();
   handleRouteFromUrl();
 }
