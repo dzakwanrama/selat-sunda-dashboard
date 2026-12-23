@@ -149,7 +149,7 @@
         <button onclick="switchPage('alat')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
           <span class="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-white text-[#0f1d45]">02 • Realtime</span>
           <h3 class="text-lg font-extrabold uppercase tracking-tight">Status Inventaris</h3>
-          <p class="text-xs text-blue-100/75 leading-relaxed">Cek ketersediaan alat yang Ready, Tidak Tersedia, atau dalam Maintenance beserta sisa waktu peminjaman.</p>
+          <p class="text-xs text-blue-100/75 leading-relaxed">Cek ketersediaan alat yang Ready, Tidak Tersedia, atau dalam Maintenance secara realtime.</p>
         </button>
 
         <button onclick="switchPage('pinjam')" class="text-left bg-ssc-navy/50 border border-white/15 hover:border-white/40 hover:bg-ssc-navy/80 transition rounded-xl p-6 space-y-2">
@@ -186,7 +186,7 @@
       </div>
     </section>
 
-    <!-- PAGE 2: STATUS ALAT (PUBLIK) -->
+    <!-- PAGE 2: STATUS ALAT (PUBLIK: HANYA KODE, NAMA, KATEGORI, STATUS) -->
     <section id="page-alat" class="page-section hidden space-y-6">
       <div class="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
         <div>
@@ -207,7 +207,6 @@
               <th class="px-4 py-3.5">Nama Alat</th>
               <th class="px-4 py-3.5">Kategori</th>
               <th class="px-4 py-3.5">Status</th>
-              <th class="px-4 py-3.5">Keterangan &amp; Waktu</th>
             </tr>
           </thead>
           <tbody id="public-alat-list" class="divide-y divide-white/10"></tbody>
@@ -602,7 +601,7 @@
     </div>
   </footer>
 
-  <!-- Parameter ?v=5 memaksa browser memuat versi terbaru app.js -->
-  <script src="app.js?v=5"></script>
+  <!-- Parameter ?v=6 memaksa browser memuat versi terbaru app.js -->
+  <script src="app.js?v=6"></script>
 </body>
 </html>
