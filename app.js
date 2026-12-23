@@ -1,6 +1,6 @@
 // === KONFIGURASI SUPABASE ===
 const SUPABASE_URL = "https://elryetezemihnwgxxhnw.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdS08HmYuyA_7duWutwk";
+const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdSO8HmYuyA_7duWutwk";
 
 // Hash URL khusus login Moderator/Owner & ambil mandiri
 const ADMIN_HASH = "#admin";
