@@ -7,6 +7,23 @@ const PICKUP_HASH = "#ambil";
 const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const DEFAULT_TALENT_ROLES = ["Director", "Produser", "Editor", "Videografer", "Soundman"];
 
+// Daftar 13 Prefix Resmi — Panduan Kode Alat Selat Sunda Creative
+const STANDARD_PREFIXES = [
+  { prefix: "CAM", category: "Kamera" },
+  { prefix: "LNS", category: "Lensa & Filter" },
+  { prefix: "AUD", category: "Audio" },
+  { prefix: "LGT", category: "Lighting" },
+  { prefix: "GRP", category: "Grip & Support" },
+  { prefix: "STB", category: "Stabilizer & Rig" },
+  { prefix: "MON", category: "Monitor & Video" },
+  { prefix: "PRJ", category: "Proyektor & Screening" },
+  { prefix: "COM", category: "Komunikasi" },
+  { prefix: "PWR", category: "Power & Listrik" },
+  { prefix: "STR", category: "Storage & Media" },
+  { prefix: "CBL", category: "Kabel & Adapter" },
+  { prefix: "PRD", category: "Produserial" }
+];
+
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null;
@@ -47,6 +64,173 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// --- HELPER: URUTKAN ALAT BERDASARKAN KODE (NATURAL SORT) ---
+function sortEquipmentByCode(list) {
+  return [...(list || [])].sort((a, b) => {
+    const codeA = String(a.code || "").trim();
+    const codeB = String(b.code || "").trim();
+    const cmp = codeA.localeCompare(codeB, "id", { numeric: true, sensitivity: "base" });
+    if (cmp !== 0) return cmp;
+    return String(a.name || "").localeCompare(String(b.name || ""), "id", { sensitivity: "base" });
+  });
+}
+
+// --- HELPER: ANALISIS PREFIX & NOMOR URUT KODE ALAT ---
+function parseEquipmentCode(code) {
+  const clean = String(code || "").trim().toUpperCase();
+  const match = clean.match(/^([A-Z]+)[-_]?(\d+)$/);
+  if (!match) return null;
+  const sep = clean.includes("-") ? "-" : (clean.includes("_") ? "_" : "-");
+  return {
+    prefix: match[1],
+    sep,
+    num: parseInt(match[2], 10),
+    padLen: match[2].length
+  };
+}
+
+function getCodePrefixStats(equipmentList) {
+  const map = new Map();
+
+  STANDARD_PREFIXES.forEach(p => {
+    map.set(p.prefix, {
+      prefix: p.prefix,
+      category: p.category,
+      sep: "-",
+      count: 0,
+      maxNum: 0,
+      padLen: 2,
+      lastCode: "-"
+    });
+  });
+
+  (equipmentList || []).forEach(item => {
+    const parsed = parseEquipmentCode(item.code);
+    if (!parsed) return;
+    if (!map.has(parsed.prefix)) {
+      map.set(parsed.prefix, {
+        prefix: parsed.prefix,
+        category: item.category || "",
+        sep: parsed.sep || "-",
+        count: 0,
+        maxNum: 0,
+        padLen: Math.max(2, parsed.padLen),
+        lastCode: "-"
+      });
+    }
+    const stat = map.get(parsed.prefix);
+    stat.count += 1;
+    if (parsed.num >= stat.maxNum) {
+      stat.maxNum = parsed.num;
+      stat.lastCode = String(item.code || "").trim().toUpperCase();
+      stat.sep = parsed.sep || stat.sep;
+      stat.padLen = Math.max(stat.padLen, parsed.padLen);
+    }
+  });
+
+  return Array.from(map.values()).map(stat => {
+    const nextNum = String(stat.maxNum + 1).padStart(stat.padLen, "0");
+    return {
+      ...stat,
+      nextCode: `${stat.prefix}${stat.sep}${nextNum}`
+    };
+  });
+}
+
+function applySuggestedCode(nextCode, categoryName) {
+  const codeInput = document.getElementById("new-alat-code");
+  const catInput = document.getElementById("new-alat-cat");
+  if (codeInput) {
+    codeInput.value = nextCode;
+    codeInput.focus();
+  }
+  if (catInput && categoryName) {
+    catInput.value = categoryName;
+  }
+  updateCodeGuideFeedback();
+}
+
+function renderCodeGuideChips() {
+  const container = document.getElementById("code-guide-chips");
+  if (!container) return;
+
+  const stats = getCodePrefixStats(cachedEquipment);
+  container.innerHTML = stats.map(s => `
+    <button
+      type="button"
+      onclick="applySuggestedCode('${escapeHtml(s.nextCode)}', '${escapeHtml(s.category)}')"
+      class="flex flex-col items-start gap-0.5 px-2.5 py-2 rounded-lg bg-ssc-black border border-white/15 hover:border-blue-400 hover:bg-blue-500/15 transition text-left"
+    >
+      <div class="w-full flex items-center justify-between gap-1">
+        <span class="font-mono font-black text-white">${escapeHtml(s.prefix)}</span>
+        <span class="text-emerald-300 font-bold">→ ${escapeHtml(s.nextCode)}</span>
+      </div>
+      <span class="text-[10px] text-blue-200/80 truncate w-full">${escapeHtml(s.category || "Lainnya")}</span>
+      <span class="text-[10px] text-white/50">Terisi: ${s.count} • Akhir: ${escapeHtml(s.lastCode)}</span>
+    </button>
+  `).join("");
+}
+
+function updateCodeGuideFeedback() {
+  const input = document.getElementById("new-alat-code");
+  const fb = document.getElementById("code-guide-feedback");
+  if (!input || !fb) return;
+
+  const raw = input.value.trim().toUpperCase();
+  if (!raw) {
+    fb.classList.add("hidden");
+    return;
+  }
+
+  fb.classList.remove(
+    "hidden",
+    "bg-rose-500/20", "border", "border-rose-400/40", "text-rose-200",
+    "bg-blue-500/15", "border-blue-400/30", "text-blue-200",
+    "bg-emerald-500/15", "border-emerald-400/30", "text-emerald-200"
+  );
+
+  const dup = cachedEquipment.find(item => String(item.code || "").trim().toUpperCase() === raw);
+  if (dup) {
+    fb.classList.add("bg-rose-500/20", "border", "border-rose-400/40", "text-rose-200");
+    fb.innerHTML = `Kode <strong>${escapeHtml(raw)}</strong> sudah dipakai oleh <strong>${escapeHtml(dup.name)}</strong>. Gunakan kode lain agar tidak dobel.`;
+    return;
+  }
+
+  const prefixMatch = raw.match(/^([A-Z]+)/);
+  const typedPrefix = prefixMatch ? prefixMatch[1] : "";
+  const stat = getCodePrefixStats(cachedEquipment).find(s => s.prefix === typedPrefix);
+
+  if (stat) {
+    fb.classList.add("bg-blue-500/15", "border", "border-blue-400/30", "text-blue-200");
+    fb.innerHTML = `Kode tersedia. Prefix <strong>${escapeHtml(stat.prefix)}</strong> (${escapeHtml(stat.category || "-")}) sudah terisi <strong>${stat.count} alat</strong> (terakhir: <strong>${escapeHtml(stat.lastCode)}</strong>) • Saran berikutnya: <button type="button" onclick="applySuggestedCode('${escapeHtml(stat.nextCode)}', '${escapeHtml(stat.category)}')" class="underline font-bold text-emerald-300 hover:text-white">${escapeHtml(stat.nextCode)}</button>`;
+  } else {
+    fb.classList.add("bg-emerald-500/15", "border", "border-emerald-400/30", "text-emerald-200");
+    fb.innerHTML = `Kode <strong>${escapeHtml(raw)}</strong> unik dan siap digunakan (belum ada di daftar).`;
+  }
+}
+
+function updateEditCodeFeedback() {
+  const id = Number(document.getElementById("edit-alat-id").value);
+  const raw = document.getElementById("edit-alat-code").value.trim().toUpperCase();
+  const fb = document.getElementById("edit-code-feedback");
+  if (!fb) return;
+
+  if (!raw) {
+    fb.classList.add("hidden");
+    return;
+  }
+
+  const dup = cachedEquipment.find(item => item.id !== id && String(item.code || "").trim().toUpperCase() === raw);
+  fb.classList.remove("hidden", "text-rose-300", "text-emerald-300");
+  if (dup) {
+    fb.classList.add("text-rose-300");
+    fb.textContent = `Kode "${raw}" sudah dipakai oleh "${dup.name}".`;
+  } else {
+    fb.classList.add("text-emerald-300");
+    fb.textContent = `Kode "${raw}" tersedia.`;
+  }
 }
 
 // --- HELPER: FORMAT RUPIAH ---
@@ -654,7 +838,7 @@ async function renderTalents() {
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
 }
 
-// --- HALAMAN STATUS ALAT (PUBLIK: DENGAN ISI SET & HARGA / HARI) ---
+// --- HALAMAN STATUS ALAT (PUBLIK: URUT KODE, DENGAN ISI SET & HARGA / HARI) ---
 async function renderPublicEquipment() {
   const tbody = document.getElementById("public-alat-list");
   const { data: equipment, error } = await sb
@@ -667,7 +851,7 @@ async function renderPublicEquipment() {
     return;
   }
 
-  tbody.innerHTML = equipment.map(item => {
+  tbody.innerHTML = sortEquipmentByCode(equipment).map(item => {
     let badge = "bg-white text-[#0f1d45]";
     if (item.status === "Tidak Tersedia" || item.status === "Dipinjam") {
       badge = "bg-white/10 text-blue-200 border border-white/25";
@@ -685,7 +869,7 @@ async function renderPublicEquipment() {
 
     return `
       <tr>
-        <td class="px-4 py-3 font-mono text-xs text-blue-200 align-top">${escapeHtml(item.code)}</td>
+        <td class="px-4 py-3 font-mono text-xs text-blue-200 align-top whitespace-nowrap">${escapeHtml(item.code)}</td>
         <td class="px-4 py-3 align-top">
           <div class="font-bold text-white">${escapeHtml(item.name)}</div>
           ${setHtml}
@@ -698,7 +882,7 @@ async function renderPublicEquipment() {
   }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada data alat.</td></tr>`;
 }
 
-// --- HALAMAN FORM SEWA (MULTI ALAT, ISI SET, HARGA, REDEEM) ---
+// --- HALAMAN FORM SEWA (URUT KODE, MULTI ALAT, ISI SET, HARGA, REDEEM) ---
 async function renderLoanEquipmentList() {
   const container = document.getElementById("loan-items-container");
   const { data, error } = await sb
@@ -715,7 +899,7 @@ async function renderLoanEquipmentList() {
     return;
   }
 
-  cachedReadyEquipment = data || [];
+  cachedReadyEquipment = sortEquipmentByCode(data || []);
   const readySet = new Set(cachedReadyEquipment.map(item => item.id));
   selectedLoanEquipmentIds.forEach(id => {
     if (!readySet.has(id)) selectedLoanEquipmentIds.delete(id);
@@ -1249,7 +1433,7 @@ async function renderAdminLogs() {
       actions = `
         <div class="flex flex-col gap-1.5">
           ${activeTokenItem ? `<button onclick="showExistingPickupLink(${bIdx})" class="text-xs font-bold px-2.5 py-1.5 rounded bg-emerald-500 text-black hover:bg-emerald-400">Link Ambil Mandiri</button>` : ""}
-          <button onclick="openApprovalModal(${bIdx}, 'existing')" class="text-xs font-bold px-2.5 py-1 rounded bg-white text-[#0f1d45] hover:bg-blue-100">Upload Foto Admin</button>
+          <button onclick="openApprovalModal(${bIdx}, 'existing')" class="text-xs font-bold px-2.5 py-1.5 rounded bg-white text-[#0f1d45] hover:bg-blue-100">Upload Foto Admin</button>
           <button onclick="cancelApprovedBatch(${bIdx})" class="text-xs font-bold px-2.5 py-1 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500 hover:text-white">Batalkan</button>
         </div>
       `;
@@ -1684,11 +1868,18 @@ async function submitReturnVerification(e) {
   }
 }
 
-// --- MODERATOR: KELOLA ALAT ---
+// --- MODERATOR: KELOLA ALAT (URUT KODE + ANTI-DOBEL) ---
 async function addEquipment(e) {
   e.preventDefault();
+  const code = document.getElementById("new-alat-code").value.trim().toUpperCase();
+  const dup = cachedEquipment.find(item => String(item.code || "").trim().toUpperCase() === code);
+  if (dup) {
+    updateCodeGuideFeedback();
+    return alert(`Kode "${code}" sudah dipakai oleh "${dup.name}". Tidak boleh dobel kode.`);
+  }
+
   const { error } = await sb.from("equipment").insert([{
-    code: document.getElementById("new-alat-code").value.trim(),
+    code,
     name: document.getElementById("new-alat-name").value.trim(),
     category: document.getElementById("new-alat-cat").value.trim(),
     price_per_day: Number(document.getElementById("new-alat-price").value) || 0,
@@ -1698,6 +1889,7 @@ async function addEquipment(e) {
   }]);
   if (error) return alert("Gagal menambah alat: " + error.message);
   e.target.reset();
+  updateCodeGuideFeedback();
   renderAdminEquipment();
 }
 
@@ -1719,6 +1911,7 @@ function openEditEquipmentModal(id) {
   document.getElementById("edit-alat-price").value = Number(item.price_per_day) || 0;
   document.getElementById("edit-alat-status").value = item.status || "Ready";
   document.getElementById("edit-alat-note").value = item.note || "";
+  document.getElementById("edit-code-feedback")?.classList.add("hidden");
   document.getElementById("edit-alat-modal").classList.remove("hidden");
 }
 
@@ -1730,13 +1923,20 @@ async function submitEditEquipment(e) {
   e.preventDefault();
   const btn = document.getElementById("edit-alat-btn");
   const id = Number(document.getElementById("edit-alat-id").value);
+  const newCode = document.getElementById("edit-alat-code").value.trim().toUpperCase();
+
+  const dup = cachedEquipment.find(item => item.id !== id && String(item.code || "").trim().toUpperCase() === newCode);
+  if (dup) {
+    updateEditCodeFeedback();
+    return alert(`Kode "${newCode}" sudah dipakai oleh "${dup.name}". Tidak boleh dobel kode.`);
+  }
 
   btn.disabled = true;
   btn.textContent = "Menyimpan...";
 
   try {
     const { error } = await sb.from("equipment").update({
-      code: document.getElementById("edit-alat-code").value.trim(),
+      code: newCode,
       name: document.getElementById("edit-alat-name").value.trim(),
       set_contents: document.getElementById("edit-alat-set").value.trim() || null,
       category: document.getElementById("edit-alat-cat").value.trim(),
@@ -1772,8 +1972,11 @@ async function renderAdminEquipment() {
     return;
   }
 
-  cachedEquipment = data;
-  tbody.innerHTML = data.map(e => {
+  cachedEquipment = sortEquipmentByCode(data);
+  renderCodeGuideChips();
+  updateCodeGuideFeedback();
+
+  tbody.innerHTML = cachedEquipment.map(e => {
     const statusBadge = e.status === "Ready"
       ? "bg-white text-[#0f1d45]"
       : (e.status === "Maintenance"
@@ -1789,7 +1992,7 @@ async function renderAdminEquipment() {
 
     return `
       <tr>
-        <td class="px-4 py-3 font-mono text-xs text-blue-200 align-top">${escapeHtml(e.code)}</td>
+        <td class="px-4 py-3 font-mono text-xs text-blue-200 align-top whitespace-nowrap">${escapeHtml(e.code)}</td>
         <td class="px-4 py-3 align-top">
           <div class="font-semibold text-white">${escapeHtml(e.name)}</div>
           ${setHtml}
