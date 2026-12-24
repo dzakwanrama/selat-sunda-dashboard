@@ -2,7 +2,6 @@
 const SUPABASE_URL = "https://elryetezemihnwgxxhnw.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_JcWgMRywT0LWdSO8HmYuyA_7duWutwk";
 
-// Hash URL khusus login Moderator/Owner & ambil mandiri
 const ADMIN_HASH = "#admin";
 const PICKUP_HASH = "#ambil";
 const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -10,31 +9,37 @@ const DEFAULT_TALENT_ROLES = ["Director", "Produser", "Editor", "Videografer", "
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-let currentUser = null; // { id, email, username, role }
+let currentUser = null;
 let cachedLoans = [];
 let cachedBatches = [];
 let cachedEquipment = [];
 let cachedReadyEquipment = [];
 let cachedTalents = [];
 let cachedUsers = [];
+let cachedRedeemCodes = [];
 let cachedRoles = [...DEFAULT_TALENT_ROLES];
 let selectedLoanEquipmentIds = new Set();
 
+// State kode redeem rahasia
+let appliedRedeem = null; // { code, discount_type, discount_value }
+let secretTapCount = 0;
+let secretTapTimer = null;
+
 // State modal & halaman ambil mandiri
-let activeApprovalBatch = null; // { batch, modeType: 'new'|'existing', items: [], liveStatusMap: {} }
-let activeReturnBatch = null;   // { batch, items: [] }
+let activeApprovalBatch = null;
+let activeReturnBatch = null;
 let activeSelfPickupToken = "";
 let activeSelfPickupItems = [];
 
 const photoStore = {
-  approval: {}, // loanId -> { file, previewUrl }
+  approval: {},
   return: {},
   self: {}
 };
 
 let feedbackTimer = null;
 
-// --- HELPER: ESCAPE HTML (MENCEGAH BROKEN LAYOUT / XSS) ---
+// --- HELPER: ESCAPE HTML ---
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -42,6 +47,22 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// --- HELPER: FORMAT RUPIAH ---
+function formatRupiah(amount) {
+  const num = Number(amount) || 0;
+  return "Rp" + Math.max(0, Math.round(num)).toLocaleString("id-ID");
+}
+
+// --- HELPER: HITUNG DURASI SEWA (MINIMAL 1 HARI) ---
+function calculateRentalDays(startIso, endIso) {
+  if (!startIso || !endIso) return 1;
+  const start = new Date(startIso + "T00:00:00");
+  const end = new Date(endIso + "T00:00:00");
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 1;
+  const diff = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+  return Math.max(1, diff);
 }
 
 // --- HELPER: NORMALISASI & VALIDASI URL ---
@@ -106,14 +127,11 @@ async function deletePhotosFromStorage(urls) {
     .map(u => extractStoragePath(u, "foto-alat"))
     .filter(Boolean);
   if (paths.length === 0) return;
-
   const { error } = await sb.storage.from("foto-alat").remove(paths);
-  if (error) {
-    console.warn("Gagal menghapus file lama di storage:", error.message);
-  }
+  if (error) console.warn("Gagal menghapus file lama di storage:", error.message);
 }
 
-// --- HELPER: MANAJEMEN FILE FOTO PER ALAT (MAKS 10 MB + PREVIEW) ---
+// --- HELPER: MANAJEMEN FILE FOTO PER ALAT ---
 function clearPhotoStore(group) {
   const bucket = photoStore[group];
   if (!bucket) return;
@@ -132,9 +150,8 @@ function handleBatchPhotoPick(event, group, loanId) {
     event.target.value = "";
     return;
   }
-
   if (file.size > MAX_PHOTO_SIZE_BYTES) {
-    alert("Ukuran foto melebihi batas maksimal 10 MB. Silakan pilih atau ambil foto yang lebih kecil.");
+    alert("Ukuran foto melebihi batas maksimal 10 MB.");
     event.target.value = "";
     return;
   }
@@ -180,7 +197,6 @@ function renderPhotoPickerHtml(group, loanId, labelText) {
   `;
 }
 
-// --- HELPER: KONVERSI FOTO KE WEBP & UPLOAD KE SUPABASE STORAGE ---
 async function convertToWebPAndUpload(file, prefix, folder = "") {
   if (file.size > MAX_PHOTO_SIZE_BYTES) {
     throw new Error("Ukuran foto melebihi batas maksimal 10 MB.");
@@ -222,29 +238,19 @@ async function convertToWebPAndUpload(file, prefix, folder = "") {
   return data.publicUrl;
 }
 
-// --- HELPER: DETEKSI LINK INSTAGRAM ("@") ATAU WHATSAPP (ANGKA) ---
+// --- HELPER: DETEKSI LINK INSTAGRAM / WHATSAPP ---
 function getTalentContactInfo(contact) {
   const clean = (contact || "").trim();
-
   if (clean.startsWith("@")) {
     const username = clean.slice(1).trim().replace(/[^a-zA-Z0-9._]/g, "");
     if (username) {
-      return {
-        label: `@${username}`,
-        url: `https://instagram.com/${username}`
-      };
+      return { label: `@${username}`, url: `https://instagram.com/${username}` };
     }
   }
-
   const digits = clean.replace(/[^0-9]/g, "");
   if (digits.length >= 8 && /^[\d+\-\s()]+$/.test(clean)) {
-    const waNumber = normalizeWaNumber(clean);
-    return {
-      label: clean,
-      url: `https://wa.me/${waNumber}`
-    };
+    return { label: clean, url: `https://wa.me/${normalizeWaNumber(clean)}` };
   }
-
   return { label: clean, url: null };
 }
 
@@ -256,7 +262,7 @@ function formatTalentContact(contact) {
   return `<span class="text-white font-semibold">${escapeHtml(info.label)}</span>`;
 }
 
-// --- HELPER: INISIALISASI KALENDER dd/mm/yyyy (±5 TAHUN) ---
+// --- HELPER: KALENDER FLATPICKR ---
 let fpStart = null;
 let fpEnd = null;
 
@@ -276,7 +282,10 @@ function initDatePickers() {
     allowInput: false,
     minDate: today,
     maxDate: maxLimit,
-    defaultDate: today
+    defaultDate: today,
+    onChange: function () {
+      updateRentalSummary();
+    }
   });
 
   fpStart = flatpickr(startEl, {
@@ -293,6 +302,7 @@ function initDatePickers() {
           fpEnd.setDate(pickedStart, true);
         }
       }
+      updateRentalSummary();
     }
   });
 }
@@ -310,7 +320,6 @@ function isoToDmy(isoStr) {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-// --- HELPER: HITUNG SISA HARI / LEWAT HARI ---
 function getRemainingDaysInfo(endDateStr) {
   if (!endDateStr) return `<span class="text-white/50">-</span>`;
   const today = new Date();
@@ -325,6 +334,145 @@ function getRemainingDaysInfo(endDateStr) {
     return `<span class="inline-block px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold">0 day (Hari ini)</span>`;
   } else {
     return `<span class="inline-block px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-300 font-bold">+${Math.abs(diffDays)} day (Lewat)</span>`;
+  }
+}
+
+// --- CARA RAHASIA KODE REDEEM (5x KLIK JUDUL "SEWA ALAT.") ---
+function handleSecretRedeemTrigger() {
+  secretTapCount += 1;
+  if (secretTapTimer) clearTimeout(secretTapTimer);
+
+  if (secretTapCount >= 5) {
+    secretTapCount = 0;
+    const box = document.getElementById("redeem-secret-box");
+    if (box) {
+      box.classList.remove("hidden");
+      const input = document.getElementById("redeem-code-input");
+      if (input) input.focus();
+    }
+    return;
+  }
+
+  secretTapTimer = setTimeout(() => {
+    secretTapCount = 0;
+  }, 3000);
+}
+
+async function applyRedeemCode() {
+  const input = document.getElementById("redeem-code-input");
+  const feedback = document.getElementById("redeem-feedback");
+  const btn = document.getElementById("redeem-apply-btn");
+  const rawCode = (input?.value || "").trim().toUpperCase();
+
+  if (!rawCode) {
+    feedback.textContent = "Masukkan kode redeem terlebih dahulu.";
+    feedback.className = "text-xs font-semibold text-amber-300";
+    feedback.classList.remove("hidden");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Cek...";
+
+  try {
+    const { data, error } = await sb.rpc("check_redeem_code", { p_code: rawCode });
+    if (error) throw new Error(error.message);
+
+    if (!data?.valid) {
+      appliedRedeem = null;
+      feedback.textContent = data?.message || "Kode tidak valid.";
+      feedback.className = "text-xs font-semibold text-rose-300";
+      feedback.classList.remove("hidden");
+    } else {
+      appliedRedeem = {
+        code: data.code,
+        discount_type: data.discount_type,
+        discount_value: Number(data.discount_value) || 0
+      };
+      let desc = "Gratis 100%";
+      if (appliedRedeem.discount_type === "percent") desc = `Diskon ${appliedRedeem.discount_value}%`;
+      if (appliedRedeem.discount_type === "fixed") desc = `Potongan ${formatRupiah(appliedRedeem.discount_value)}`;
+
+      feedback.textContent = `Kode ${appliedRedeem.code} aktif (${desc})!`;
+      feedback.className = "text-xs font-semibold text-emerald-300";
+      feedback.classList.remove("hidden");
+    }
+    updateRentalSummary();
+  } catch (err) {
+    feedback.textContent = "Gagal mengecek kode: " + err.message;
+    feedback.className = "text-xs font-semibold text-rose-300";
+    feedback.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Pakai";
+  }
+}
+
+function clearAppliedRedeemCode(hideBox = false) {
+  appliedRedeem = null;
+  const input = document.getElementById("redeem-code-input");
+  const feedback = document.getElementById("redeem-feedback");
+  if (input) input.value = "";
+  if (feedback) feedback.classList.add("hidden");
+  if (hideBox) {
+    document.getElementById("redeem-secret-box")?.classList.add("hidden");
+  }
+  updateRentalSummary();
+}
+
+function computeDiscount(subtotal, redeemObj) {
+  if (!redeemObj || subtotal <= 0) return 0;
+  if (redeemObj.discount_type === "free") return subtotal;
+  if (redeemObj.discount_type === "percent") {
+    const pct = Math.min(100, Math.max(0, Number(redeemObj.discount_value) || 0));
+    return Math.round((subtotal * pct) / 100);
+  }
+  if (redeemObj.discount_type === "fixed") {
+    return Math.min(subtotal, Math.max(0, Number(redeemObj.discount_value) || 0));
+  }
+  return 0;
+}
+
+function updateRentalSummary() {
+  const startIso = dmyToIso(document.getElementById("loan-start")?.value || "");
+  const endIso = dmyToIso(document.getElementById("loan-end")?.value || "");
+  const days = calculateRentalDays(startIso, endIso);
+
+  let dailyTotal = 0;
+  cachedReadyEquipment.forEach(item => {
+    if (selectedLoanEquipmentIds.has(item.id)) {
+      dailyTotal += Number(item.price_per_day) || 0;
+    }
+  });
+
+  const subtotal = dailyTotal * days;
+  const discount = computeDiscount(subtotal, appliedRedeem);
+  const finalTotal = Math.max(0, subtotal - discount);
+
+  const elDays = document.getElementById("summary-days");
+  const elRate = document.getElementById("summary-daily-rate");
+  const elSub = document.getElementById("summary-subtotal");
+  const elDiscRow = document.getElementById("summary-discount-row");
+  const elDiscLabel = document.getElementById("summary-discount-label");
+  const elDiscAmt = document.getElementById("summary-discount-amount");
+  const elTotal = document.getElementById("summary-total");
+
+  if (elDays) elDays.textContent = `${days} hari`;
+  if (elRate) elRate.textContent = `${formatRupiah(dailyTotal)} / hari`;
+  if (elSub) elSub.textContent = formatRupiah(subtotal);
+
+  if (elDiscRow && appliedRedeem && discount > 0) {
+    elDiscRow.classList.remove("hidden");
+    elDiscLabel.textContent = `Diskon (${appliedRedeem.code})`;
+    elDiscAmt.textContent = `-${formatRupiah(discount)}`;
+  } else if (elDiscRow) {
+    elDiscRow.classList.add("hidden");
+  }
+
+  if (elTotal) {
+    elTotal.textContent = appliedRedeem && subtotal > 0 && finalTotal === 0
+      ? "GRATIS (Rp0)"
+      : formatRupiah(finalTotal);
   }
 }
 
@@ -380,14 +528,11 @@ async function addTalentRole(e) {
   const input = document.getElementById("new-role-name");
   const roleName = (input.value || "").trim();
   if (!roleName) return;
-
   if (cachedRoles.some(r => r.toLowerCase() === roleName.toLowerCase())) {
     return alert("Role tersebut sudah ada.");
   }
-
   const { error } = await sb.from("talent_roles").insert([{ name: roleName }]);
   if (error) return alert("Gagal menambah role: " + error.message);
-
   input.value = "";
   await loadTalentRoles();
 }
@@ -396,7 +541,6 @@ async function deleteTalentRole(idx) {
   const roleName = cachedRoles[idx];
   if (!roleName) return;
   if (!confirm(`Hapus role "${roleName}"? Data talent lama dengan role ini tetap tersimpan.`)) return;
-
   const { error } = await sb.from("talent_roles").delete().eq("name", roleName);
   if (error) return alert("Gagal menghapus role: " + error.message);
   await loadTalentRoles();
@@ -466,7 +610,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// --- HALAMAN TALENT (KLIK -> LINK PORTOFOLIO) ---
+// --- HALAMAN TALENT ---
 async function renderTalents() {
   const filter = document.getElementById("filter-role").value;
   const list = document.getElementById("talent-list");
@@ -502,7 +646,6 @@ async function renderTalents() {
         </a>
       `;
     }
-
     return `
       <div class="bg-ssc-navy/70 border border-white/15 rounded-xl p-5 space-y-2">
         ${cardContent}
@@ -511,16 +654,16 @@ async function renderTalents() {
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent untuk role ini.</p>`;
 }
 
-// --- HALAMAN STATUS ALAT (PUBLIK: HANYA KODE, NAMA, KATEGORI, STATUS) ---
+// --- HALAMAN STATUS ALAT (PUBLIK: DENGAN ISI SET & HARGA / HARI) ---
 async function renderPublicEquipment() {
   const tbody = document.getElementById("public-alat-list");
   const { data: equipment, error } = await sb
     .from("equipment")
-    .select("id, code, name, category, status")
+    .select("id, code, name, category, status, set_contents, price_per_day")
     .order("id", { ascending: true });
 
   if (error || !equipment) {
-    tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-4 text-rose-300">Gagal memuat data alat.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat data alat.</td></tr>`;
     return;
   }
 
@@ -532,31 +675,47 @@ async function renderPublicEquipment() {
       badge = "bg-amber-500/20 text-amber-200 border border-amber-400/30";
     }
 
+    const setHtml = item.set_contents
+      ? `<p class="text-[11px] font-normal text-slate-400 leading-snug mt-0.5">${escapeHtml(item.set_contents)}</p>`
+      : "";
+
+    const priceHtml = Number(item.price_per_day) > 0
+      ? `<span class="font-bold text-white">${formatRupiah(item.price_per_day)}</span><span class="text-[11px] text-slate-400">/hari</span>`
+      : `<span class="text-xs text-slate-400">-</span>`;
+
     return `
       <tr>
-        <td class="px-4 py-3 font-mono text-xs text-blue-200">${escapeHtml(item.code)}</td>
-        <td class="px-4 py-3 font-bold text-white">${escapeHtml(item.name)}</td>
-        <td class="px-4 py-3 text-blue-100/80">${escapeHtml(item.category)}</td>
-        <td class="px-4 py-3"><span class="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${badge}">${escapeHtml(item.status)}</span></td>
+        <td class="px-4 py-3 font-mono text-xs text-blue-200 align-top">${escapeHtml(item.code)}</td>
+        <td class="px-4 py-3 align-top">
+          <div class="font-bold text-white">${escapeHtml(item.name)}</div>
+          ${setHtml}
+        </td>
+        <td class="px-4 py-3 text-blue-100/80 align-top">${escapeHtml(item.category)}</td>
+        <td class="px-4 py-3 whitespace-nowrap align-top">${priceHtml}</td>
+        <td class="px-4 py-3 align-top"><span class="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${badge}">${escapeHtml(item.status)}</span></td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="4" class="px-4 py-4 text-white/60">Belum ada data alat.</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada data alat.</td></tr>`;
 }
 
-// --- HALAMAN FORM PINJAM (MULTI ALAT, TANPA FOTO) ---
+// --- HALAMAN FORM SEWA (MULTI ALAT, ISI SET, HARGA, REDEEM) ---
 async function renderLoanEquipmentList() {
   const container = document.getElementById("loan-items-container");
-  const { data, error } = await sb.from("equipment").select("*").eq("status", "Ready").order("id", { ascending: true });
+  const { data, error } = await sb
+    .from("equipment")
+    .select("id, code, name, category, status, set_contents, price_per_day")
+    .eq("status", "Ready")
+    .order("id", { ascending: true });
 
   if (error) {
     cachedReadyEquipment = [];
     container.innerHTML = `<p class="text-xs text-rose-300 p-2">Gagal memuat daftar alat (cek koneksi Supabase).</p>`;
     updateLoanSelectedCount();
+    updateRentalSummary();
     return;
   }
 
   cachedReadyEquipment = data || [];
-  // Buang ID yang sudah tidak Ready lagi
   const readySet = new Set(cachedReadyEquipment.map(item => item.id));
   selectedLoanEquipmentIds.forEach(id => {
     if (!readySet.has(id)) selectedLoanEquipmentIds.delete(id);
@@ -564,6 +723,7 @@ async function renderLoanEquipmentList() {
 
   filterLoanCheckboxes();
   updateLoanSelectedCount();
+  updateRentalSummary();
 }
 
 function filterLoanCheckboxes() {
@@ -577,7 +737,7 @@ function filterLoanCheckboxes() {
 
   const filtered = cachedReadyEquipment.filter(item => {
     if (!q) return true;
-    return `${item.code} ${item.name} ${item.category}`.toLowerCase().includes(q);
+    return `${item.code} ${item.name} ${item.category} ${item.set_contents || ""}`.toLowerCase().includes(q);
   });
 
   if (filtered.length === 0) {
@@ -587,15 +747,26 @@ function filterLoanCheckboxes() {
 
   container.innerHTML = filtered.map(item => {
     const checked = selectedLoanEquipmentIds.has(item.id);
+    const setHtml = item.set_contents
+      ? `<p class="text-[11px] text-slate-400 leading-snug mt-0.5">${escapeHtml(item.set_contents)}</p>`
+      : "";
+    const priceLabel = Number(item.price_per_day) > 0
+      ? `${formatRupiah(item.price_per_day)}/hari`
+      : "Rp0/hari";
+
     return `
-      <label class="flex items-center gap-3 p-2.5 rounded-lg border transition cursor-pointer ${checked ? 'bg-blue-500/20 border-blue-400/60' : 'bg-ssc-navy/40 border-white/10 hover:border-white/30'}">
-        <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleLoanEquipment(${item.id}, this)" class="h-4 w-4 accent-blue-400 shrink-0" />
+      <label class="flex items-start gap-3 p-2.5 rounded-lg border transition cursor-pointer ${checked ? 'bg-blue-500/20 border-blue-400/60' : 'bg-ssc-navy/40 border-white/10 hover:border-white/30'}">
+        <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleLoanEquipment(${item.id}, this)" class="mt-0.5 h-4 w-4 accent-blue-400 shrink-0" />
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="font-mono text-[11px] text-blue-300 font-bold">${escapeHtml(item.code)}</span>
-            <span class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.name)}</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-mono text-[11px] text-blue-300 font-bold shrink-0">${escapeHtml(item.code)}</span>
+              <span class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.name)}</span>
+            </div>
+            <span class="text-[11px] font-bold text-emerald-300 shrink-0">${priceLabel}</span>
           </div>
-          <p class="text-[11px] text-blue-200/70">${escapeHtml(item.category)}</p>
+          ${setHtml}
+          <p class="text-[10px] text-blue-200/60 mt-0.5">${escapeHtml(item.category)}</p>
         </div>
       </label>
     `;
@@ -616,6 +787,7 @@ function toggleLoanEquipment(id, checkbox) {
     label.classList.toggle("border-white/10", !checkbox.checked);
   }
   updateLoanSelectedCount();
+  updateRentalSummary();
 }
 
 function updateLoanSelectedCount() {
@@ -634,34 +806,52 @@ async function submitLoanRequest(e) {
   const endIso = dmyToIso(endRaw);
 
   if (selectedIds.length === 0) return alert("Pilih minimal satu alat yang tersedia.");
-  if (!startIso || !endIso) return alert("Pilih tanggal pinjam dan kembali dari kalender.");
-  if (endIso < startIso) {
-    return alert("Tanggal kembali tidak boleh lebih awal dari tanggal pinjam!");
-  }
+  if (!startIso || !endIso) return alert("Pilih tanggal mulai sewa dan kembali dari kalender.");
+  if (endIso < startIso) return alert("Tanggal kembali tidak boleh lebih awal dari tanggal mulai sewa!");
 
   btn.disabled = true;
   btn.textContent = "Memeriksa & Mengirim...";
 
   try {
-    // Cek ulang status alat terbaru di DB sebelum insert
     const { data: liveItems, error: liveErr } = await sb
       .from("equipment")
-      .select("id, name, status")
+      .select("id, name, status, price_per_day")
       .in("id", selectedIds);
 
     if (liveErr) throw new Error(liveErr.message);
 
     const unavailable = (liveItems || []).filter(item => item.status !== "Ready");
     if (unavailable.length > 0) {
-      const names = unavailable.map(u => u.name).join(", ");
       await renderLoanEquipmentList();
-      throw new Error(`Beberapa alat baru saja tidak tersedia: ${names}. Silakan cek kembali pilihanmu.`);
+      throw new Error(`Beberapa alat baru saja tidak tersedia: ${unavailable.map(u => u.name).join(", ")}.`);
     }
 
-    const batchId = generateBatchId();
     const borrower = document.getElementById("loan-name").value.trim();
     const phone = document.getElementById("loan-phone").value.trim();
     const note = document.getElementById("loan-note").value.trim();
+    const totalDays = calculateRentalDays(startIso, endIso);
+
+    const dailyTotal = (liveItems || []).reduce((sum, item) => sum + (Number(item.price_per_day) || 0), 0);
+    const subtotalPrice = dailyTotal * totalDays;
+
+    // Jika ada kode redeem, hanguskan secara atomik di server
+    let usedRedeemCode = null;
+    let discountAmount = 0;
+    if (appliedRedeem?.code) {
+      const { data: consumed, error: redeemErr } = await sb.rpc("consume_redeem_code", {
+        p_code: appliedRedeem.code,
+        p_borrower: borrower
+      });
+      if (redeemErr || !consumed) {
+        clearAppliedRedeemCode(false);
+        throw new Error("Kode redeem sudah dipakai orang lain atau tidak valid. Silakan cek kembali total biaya sebelum mengirim ulang.");
+      }
+      usedRedeemCode = appliedRedeem.code;
+      discountAmount = computeDiscount(subtotalPrice, appliedRedeem);
+    }
+
+    const finalPrice = Math.max(0, subtotalPrice - discountAmount);
+    const batchId = generateBatchId();
 
     const rows = (liveItems || []).map(item => ({
       batch_id: batchId,
@@ -672,7 +862,13 @@ async function submitLoanRequest(e) {
       start_date: startIso,
       end_date: endIso,
       note,
-      status: "Menunggu"
+      status: "Menunggu",
+      daily_price: Number(item.price_per_day) || 0,
+      total_days: totalDays,
+      subtotal_price: subtotalPrice,
+      discount_amount: discountAmount,
+      final_price: finalPrice,
+      redeem_code: usedRedeemCode
     }));
 
     const { error } = await sb.from("loans").insert(rows);
@@ -680,6 +876,7 @@ async function submitLoanRequest(e) {
 
     e.target.reset();
     selectedLoanEquipmentIds.clear();
+    clearAppliedRedeemCode(true);
     await renderLoanEquipmentList();
 
     if (fpStart && fpEnd) {
@@ -689,17 +886,19 @@ async function submitLoanRequest(e) {
       fpEnd.set("minDate", today);
       fpEnd.setDate(today, true);
     }
+    updateRentalSummary();
 
     const fb = document.getElementById("loan-feedback");
-    fb.textContent = `Pengajuan untuk ${rows.length} alat berhasil dikirim! Menunggu persetujuan Owner/Moderator.`;
+    const priceText = finalPrice === 0 && usedRedeemCode ? "GRATIS (Rp0)" : formatRupiah(finalPrice);
+    fb.textContent = `Pengajuan sewa untuk ${rows.length} alat (${totalDays} hari, Total: ${priceText}) berhasil dikirim! Menunggu persetujuan Owner/Moderator.`;
     fb.classList.remove("hidden");
     if (feedbackTimer) clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => fb.classList.add("hidden"), 6000);
+    feedbackTimer = setTimeout(() => fb.classList.add("hidden"), 7000);
   } catch (err) {
     alert("Gagal mengirim pengajuan: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Kirim Pengajuan Pinjam";
+    btn.textContent = "Kirim Pengajuan Sewa";
   }
 }
 
@@ -778,17 +977,13 @@ async function submitSelfPickup(e) {
         `sebelum-${item.id}`,
         "mandiri"
       );
-      uploadedPayload.push({
-        loan_id: item.id,
-        photo_before_url: url
-      });
+      uploadedPayload.push({ loan_id: item.id, photo_before_url: url });
     }
 
     const { error } = await sb.rpc("submit_self_pickup_photos", {
       p_token: activeSelfPickupToken,
       p_photos: uploadedPayload
     });
-
     if (error) throw new Error(error.message);
 
     clearPhotoStore("self");
@@ -802,7 +997,7 @@ async function submitSelfPickup(e) {
   }
 }
 
-// --- SUPABASE AUTH: LOGIN / LOGOUT / SESSION ---
+// --- SUPABASE AUTH ---
 async function syncCurrentUserFromSession() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session?.user) {
@@ -864,8 +1059,10 @@ async function handleLogout() {
   cachedEquipment = [];
   cachedTalents = [];
   cachedUsers = [];
+  cachedRedeemCodes = [];
   document.getElementById("admin-log-list").innerHTML = "";
   document.getElementById("admin-alat-list").innerHTML = "";
+  document.getElementById("admin-redeem-list").innerHTML = "";
   document.getElementById("admin-talent-list").innerHTML = "";
   document.getElementById("admin-user-list").innerHTML = "";
   document.getElementById("login-user").value = "";
@@ -904,6 +1101,7 @@ async function renderAdminView() {
   await loadTalentRoles();
   renderAdminEquipment();
   renderAdminLogs();
+  renderAdminRedeemCodes();
   renderAdminTalents();
   if (currentUser.role === "Owner") {
     renderAdminUsers();
@@ -926,7 +1124,7 @@ function switchAdminTab(tab) {
   active.classList.add("bg-white", "text-[#0f1d45]");
 }
 
-// --- MODERATOR: GROUPING BATCH & LOG KELUAR-MASUK ---
+// --- MODERATOR: LOG SEWA ---
 function groupLoansIntoBatches(loans) {
   const map = new Map();
   loans.forEach(l => {
@@ -939,6 +1137,11 @@ function groupLoansIntoBatches(loans) {
         note: l.note,
         start_date: l.start_date,
         end_date: l.end_date,
+        total_days: l.total_days || calculateRentalDays(l.start_date, l.end_date),
+        subtotal_price: l.subtotal_price || 0,
+        discount_amount: l.discount_amount || 0,
+        final_price: l.final_price || 0,
+        redeem_code: l.redeem_code || "",
         maxId: l.id,
         items: []
       });
@@ -948,7 +1151,6 @@ function groupLoansIntoBatches(loans) {
     if (l.id > batch.maxId) batch.maxId = l.id;
   });
 
-  // Urutkan item di dalam batch dari ID kecil ke besar, urutkan batch terbaru di atas
   const list = Array.from(map.values());
   list.forEach(b => b.items.sort((a, z) => a.id - z.id));
   list.sort((a, z) => z.maxId - a.maxId);
@@ -968,7 +1170,7 @@ async function renderAdminLogs() {
   const tbody = document.getElementById("admin-log-list");
   const { data, error } = await sb.from("loans").select("*").order("id", { ascending: false });
   if (error || !data) {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat log peminjaman.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat log penyewaan.</td></tr>`;
     return;
   }
 
@@ -1006,7 +1208,20 @@ async function renderAdminLogs() {
       `;
     }).join("");
 
-    let statusInfo = `<span class="text-xs font-extrabold uppercase">${escapeHtml(overallStatus)}</span>`;
+    let priceSummaryHtml = "";
+    if (batch.subtotal_price > 0 || batch.redeem_code) {
+      const redeemBadge = batch.redeem_code
+        ? `<span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 mt-1">Kode: ${escapeHtml(batch.redeem_code)} (-${formatRupiah(batch.discount_amount)})</span>`
+        : "";
+      priceSummaryHtml = `
+        <div class="mt-1.5 text-[11px] text-blue-100/90">
+          Total: <strong class="text-white">${batch.final_price === 0 && batch.redeem_code ? "GRATIS" : formatRupiah(batch.final_price)}</strong> (${batch.total_days} hari)
+          ${redeemBadge ? `<div>${redeemBadge}</div>` : ""}
+        </div>
+      `;
+    }
+
+    let statusInfo = `<span class="text-xs font-extrabold uppercase">${escapeHtml(overallStatus === "Dipinjam" ? "Disewa" : overallStatus)}</span>`;
     if (overallStatus === "Dipinjam") {
       const sample = batch.items.find(i => i.status === "Dipinjam");
       statusInfo += `<div class="text-[11px] mt-1">${getRemainingDaysInfo(batch.end_date)}</div>`;
@@ -1055,6 +1270,7 @@ async function renderAdminLogs() {
           <div class="font-black text-white">${escapeHtml(batch.borrower)}</div>
           <div class="text-xs text-blue-200">${escapeHtml(batch.phone)}</div>
           <div class="text-[11px] text-white/70 mt-0.5">${escapeHtml(batch.note || "-")}</div>
+          ${priceSummaryHtml}
           <div class="text-[10px] font-bold text-blue-300/80 mt-1 uppercase">${batch.items.length} alat dalam 1 pengajuan</div>
         </td>
         <td class="px-4 py-3 align-top min-w-[210px]">${itemsHtml}</td>
@@ -1063,7 +1279,7 @@ async function renderAdminLogs() {
         <td class="px-4 py-3 align-top min-w-[140px]">${actions}</td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada log peminjaman.</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada log penyewaan.</td></tr>`;
 }
 
 async function rejectEntireBatch(batchIdx) {
@@ -1071,19 +1287,16 @@ async function rejectEntireBatch(batchIdx) {
   if (!batch) return;
   const pendingIds = batch.items.filter(i => i.status === "Menunggu").map(i => i.id);
   if (pendingIds.length === 0) return;
-
   if (!confirm(`Tolak semua pengajuan (${pendingIds.length} alat) dari "${batch.borrower}"?`)) return;
-
   const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", pendingIds);
   if (error) return alert("Gagal menolak pengajuan: " + error.message);
   renderAdminLogs();
 }
 
-// --- MODAL PERSETUJUAN SEBAGIAN / SERAH TERIMA LANGSUNG / LINK MANDIRI ---
+// --- MODAL PERSETUJUAN ---
 async function openApprovalModal(batchIdx, modeType = "new") {
   const batch = cachedBatches[batchIdx];
   if (!batch) return;
-
   clearPhotoStore("approval");
 
   const targetStatus = modeType === "existing" ? "Disetujui" : "Menunggu";
@@ -1094,13 +1307,10 @@ async function openApprovalModal(batchIdx, modeType = "new") {
   const liveStatusMap = {};
   if (eqIds.length > 0) {
     const { data: eqRows } = await sb.from("equipment").select("id, status, code").in("id", eqIds);
-    (eqRows || []).forEach(r => {
-      liveStatusMap[r.id] = r;
-    });
+    (eqRows || []).forEach(r => { liveStatusMap[r.id] = r; });
   }
 
   activeApprovalBatch = { batch, modeType, items: targetItems, liveStatusMap };
-
   document.getElementById("approval-modal-subtitle").textContent = modeType === "existing"
     ? "Serah Terima Langsung (Batalkan Link Mandiri)"
     : "Proses Pengajuan & Serah Terima";
@@ -1112,11 +1322,7 @@ async function openApprovalModal(batchIdx, modeType = "new") {
   const modeSection = document.getElementById("approval-mode-section");
   const directRadio = document.querySelector('input[name="approval-mode"][value="direct"]');
   if (directRadio) directRadio.checked = true;
-  if (modeType === "existing") {
-    modeSection.classList.add("hidden");
-  } else {
-    modeSection.classList.remove("hidden");
-  }
+  modeSection.classList.toggle("hidden", modeType === "existing");
 
   renderApprovalModalItems();
   onApprovalModeChange();
@@ -1137,15 +1343,7 @@ function renderApprovalModalItems() {
     return `
       <div class="rounded-xl border p-3.5 space-y-2.5 ${isUnavailable ? 'bg-rose-500/10 border-rose-400/30 opacity-75' : 'bg-ssc-black/60 border-white/15'}">
         <label class="flex items-start gap-2.5 ${isUnavailable || modeType === 'existing' ? 'cursor-default' : 'cursor-pointer'}">
-          <input
-            type="checkbox"
-            id="approve-check-${item.id}"
-            data-loan-id="${item.id}"
-            class="approval-item-check mt-0.5 h-4 w-4 accent-blue-400 shrink-0"
-            ${isUnavailable ? "disabled" : "checked"}
-            ${modeType === "existing" ? "disabled" : ""}
-            onchange="toggleApprovalItemPhoto(${item.id})"
-          />
+          <input type="checkbox" id="approve-check-${item.id}" data-loan-id="${item.id}" class="approval-item-check mt-0.5 h-4 w-4 accent-blue-400 shrink-0" ${isUnavailable ? "disabled" : "checked"} ${modeType === "existing" ? "disabled" : ""} onchange="toggleApprovalItemPhoto(${item.id})" />
           <div class="flex-1">
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-[11px] font-bold text-blue-300">${escapeHtml(codeLabel)}</span>
@@ -1156,7 +1354,7 @@ function renderApprovalModalItems() {
           </div>
         </label>
         <div id="approval-photo-wrap-${item.id}" class="${isUnavailable ? 'hidden' : 'pt-1 border-t border-white/10'}">
-          ${renderPhotoPickerHtml("approval", item.id, "Foto Close-Up Sebelum Dipinjam (Wajib)")}
+          ${renderPhotoPickerHtml("approval", item.id, "Foto Close-Up Sebelum Disewa (Wajib)")}
         </div>
       </div>
     `;
@@ -1184,8 +1382,8 @@ function onApprovalModeChange() {
     submitBtn.textContent = "Setujui & Buat Link Mandiri";
   } else {
     submitBtn.textContent = activeApprovalBatch.modeType === "existing"
-      ? "Simpan Foto & Mulai Pinjam"
-      : "Setujui & Mulai Pinjam";
+      ? "Simpan Foto & Mulai Sewa"
+      : "Setujui & Mulai Sewa";
   }
 }
 
@@ -1193,9 +1391,7 @@ function toggleApprovalItemPhoto(loanId) {
   const mode = getSelectedApprovalMode();
   const check = document.getElementById(`approve-check-${loanId}`);
   const wrap = document.getElementById(`approval-photo-wrap-${loanId}`);
-  if (wrap && check) {
-    wrap.classList.toggle("hidden", mode === "self" || !check.checked);
-  }
+  if (wrap && check) wrap.classList.toggle("hidden", mode === "self" || !check.checked);
 }
 
 function closeApprovalModal() {
@@ -1216,25 +1412,19 @@ async function submitApprovalModal(e) {
   const rejectedItems = [];
   items.forEach(item => {
     const check = document.getElementById(`approve-check-${item.id}`);
-    if (check && check.checked) {
-      approvedItems.push(item);
-    } else {
-      rejectedItems.push(item);
-    }
+    if (check && check.checked) approvedItems.push(item);
+    else rejectedItems.push(item);
   });
 
-  // Jika semua tidak dicentang -> Tolak semua
   if (approvedItems.length === 0) {
-    if (!confirm("Tidak ada alat yang dicentang. Tolak semua alat yang menunggu di pengajuan ini?")) return;
-    const rejIds = rejectedItems.map(i => i.id);
-    const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", rejIds);
-    if (error) return alert("Gagal menolak pengajuan: " + error.message);
+    if (!confirm("Tidak ada alat yang dicentang. Tolak semua alat di pengajuan ini?")) return;
+    const { error } = await sb.from("loans").update({ status: "Ditolak" }).in("id", rejectedItems.map(i => i.id));
+    if (error) return alert("Gagal menolak: " + error.message);
     closeApprovalModal();
     renderAdminLogs();
     return;
   }
 
-  // Validasi foto wajib untuk mode Dampingi Langsung
   if (mode === "direct") {
     const missing = approvedItems.filter(item => !photoStore.approval[item.id]?.file);
     if (missing.length > 0) {
@@ -1247,27 +1437,18 @@ async function submitApprovalModal(e) {
   const uploadedUrls = [];
 
   try {
-    // Race condition check untuk mode pengajuan baru
     if (modeType === "new") {
       const checkIds = approvedItems.map(i => i.equipment_id).filter(Boolean);
-      const { data: freshEq, error: freshErr } = await sb
-        .from("equipment")
-        .select("id, name, status")
-        .in("id", checkIds);
+      const { data: freshEq, error: freshErr } = await sb.from("equipment").select("id, name, status").in("id", checkIds);
       if (freshErr) throw new Error(freshErr.message);
-
       const conflict = (freshEq || []).filter(eq => eq.status !== "Ready");
       if (conflict.length > 0) {
-        throw new Error(`Alat berikut sudah tidak Ready: ${conflict.map(c => c.name).join(", ")}. Tutup & buka ulang modal.`);
+        throw new Error(`Alat sudah tidak Ready: ${conflict.map(c => c.name).join(", ")}.`);
       }
     }
 
-    // Tolak item yang tidak dicentang (setujui sebagian)
     if (rejectedItems.length > 0 && modeType === "new") {
-      const { error: rejErr } = await sb
-        .from("loans")
-        .update({ status: "Ditolak" })
-        .in("id", rejectedItems.map(i => i.id));
+      const { error: rejErr } = await sb.from("loans").update({ status: "Ditolak" }).in("id", rejectedItems.map(i => i.id));
       if (rejErr) throw new Error("Gagal menolak sebagian alat: " + rejErr.message);
     }
 
@@ -1275,24 +1456,19 @@ async function submitApprovalModal(e) {
       const token = generateSecureToken();
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
-      const { error: updErr } = await sb
-        .from("loans")
-        .update({
-          status: "Disetujui",
-          pickup_token: token,
-          pickup_token_expires_at: expiresAt
-        })
-        .in("id", approvedItems.map(i => i.id));
+      const { error: updErr } = await sb.from("loans").update({
+        status: "Disetujui",
+        pickup_token: token,
+        pickup_token_expires_at: expiresAt
+      }).in("id", approvedItems.map(i => i.id));
       if (updErr) throw new Error(updErr.message);
 
       for (const item of approvedItems) {
         if (!item.equipment_id) continue;
-        await sb.from("equipment")
-          .update({
-            status: "Tidak Tersedia",
-            note: `Dibooking (Menunggu Ambil Mandiri) oleh ${batch.borrower}`
-          })
-          .eq("id", item.equipment_id);
+        await sb.from("equipment").update({
+          status: "Tidak Tersedia",
+          note: `Dibooking (Menunggu Ambil Mandiri) oleh ${batch.borrower}`
+        }).eq("id", item.equipment_id);
       }
 
       const pickupBatchCopy = {
@@ -1306,36 +1482,25 @@ async function submitApprovalModal(e) {
       renderAdminEquipment();
       openPickupLinkModal(token, pickupBatchCopy);
     } else {
-      // Mode Dampingi Langsung (upload 1 close-up per alat)
       for (const item of approvedItems) {
-        const photoUrl = await convertToWebPAndUpload(
-          photoStore.approval[item.id].file,
-          `sebelum-${item.id}`
-        );
+        const photoUrl = await convertToWebPAndUpload(photoStore.approval[item.id].file, `sebelum-${item.id}`);
         uploadedUrls.push(photoUrl);
 
-        const { error: updErr } = await sb
-          .from("loans")
-          .update({
-            status: "Dipinjam",
-            photo_before_url: photoUrl,
-            handover_by: currentUser.username,
-            picked_up_at: new Date().toISOString(),
-            pickup_token: null,
-            pickup_token_expires_at: null
-          })
-          .eq("id", item.id);
+        const { error: updErr } = await sb.from("loans").update({
+          status: "Dipinjam",
+          photo_before_url: photoUrl,
+          handover_by: currentUser.username,
+          picked_up_at: new Date().toISOString(),
+          pickup_token: null,
+          pickup_token_expires_at: null
+        }).eq("id", item.id);
         if (updErr) throw new Error(updErr.message);
 
         if (item.equipment_id) {
-          const { error: eqErr } = await sb
-            .from("equipment")
-            .update({
-              status: "Tidak Tersedia",
-              note: `Dipinjam oleh ${batch.borrower}`
-            })
-            .eq("id", item.equipment_id);
-          if (eqErr) throw new Error(eqErr.message);
+          await sb.from("equipment").update({
+            status: "Tidak Tersedia",
+            note: `Disewa oleh ${batch.borrower}`
+          }).eq("id", item.equipment_id);
         }
       }
 
@@ -1344,9 +1509,7 @@ async function submitApprovalModal(e) {
       renderAdminEquipment();
     }
   } catch (err) {
-    if (uploadedUrls.length > 0) {
-      await deletePhotosFromStorage(uploadedUrls);
-    }
+    if (uploadedUrls.length > 0) await deletePhotosFromStorage(uploadedUrls);
     alert("Gagal memproses persetujuan: " + err.message);
   } finally {
     btn.disabled = false;
@@ -1360,7 +1523,6 @@ function showExistingPickupLink(batchIdx) {
   if (!batch) return;
   const approvedItems = batch.items.filter(i => i.status === "Disetujui" && i.pickup_token);
   if (approvedItems.length === 0) return alert("Token ambil mandiri tidak ditemukan.");
-
   openPickupLinkModal(approvedItems[0].pickup_token, {
     borrower: batch.borrower,
     phone: batch.phone,
@@ -1372,12 +1534,10 @@ function openPickupLinkModal(token, info) {
   const url = buildPickupUrl(token);
   document.getElementById("pickup-link-input").value = url;
   document.getElementById("pickup-link-copied").classList.add("hidden");
-
   const waNumber = normalizeWaNumber(info.phone);
-  const msg = `Halo ${info.borrower}, pengajuan pinjam alat Selat Sunda Creative (${info.itemNames.join(", ")}) sudah disetujui.\n\nKarena ambil mandiri, wajib upload 1 foto close-up per alat lewat link sekali pakai ini sebelum alat dibawa:\n${url}`;
+  const msg = `Halo ${info.borrower}, pengajuan sewa alat Selat Sunda Creative (${info.itemNames.join(", ")}) sudah disetujui.\n\nKarena ambil mandiri, wajib upload 1 foto close-up per alat lewat link sekali pakai ini sebelum alat dibawa:\n${url}`;
   const waBtn = document.getElementById("pickup-link-wa-btn");
   waBtn.href = waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}` : "#";
-
   document.getElementById("pickup-link-modal").classList.remove("hidden");
 }
 
@@ -1397,69 +1557,47 @@ async function copyPickupLink() {
   copied.classList.remove("hidden");
 }
 
-// --- BATALKAN PERSETUJUAN BATCH ---
 async function cancelApprovedBatch(batchIdx) {
   const batch = cachedBatches[batchIdx];
   if (!batch) return;
-
   const activeItems = batch.items.filter(i => i.status === "Dipinjam" || i.status === "Disetujui");
   if (activeItems.length === 0) return;
-
-  if (!confirm(`Batalkan persetujuan ${activeItems.length} alat di batch ini? Status kembali ke 'Menunggu', alat kembali 'Ready', dan foto awal/link mandiri yang ada akan dihapus.`)) {
-    return;
-  }
+  if (!confirm(`Batalkan persetujuan ${activeItems.length} alat di batch ini?`)) return;
 
   const photosToDelete = activeItems.map(i => i.photo_before_url).filter(Boolean);
-  if (photosToDelete.length > 0) {
-    await deletePhotosFromStorage(photosToDelete);
-  }
+  if (photosToDelete.length > 0) await deletePhotosFromStorage(photosToDelete);
 
-  const { error } = await sb
-    .from("loans")
-    .update({
-      status: "Menunggu",
-      photo_before_url: null,
-      pickup_token: null,
-      pickup_token_expires_at: null,
-      handover_by: null,
-      picked_up_at: null
-    })
-    .in("id", activeItems.map(i => i.id));
-
+  const { error } = await sb.from("loans").update({
+    status: "Menunggu",
+    photo_before_url: null,
+    pickup_token: null,
+    pickup_token_expires_at: null,
+    handover_by: null,
+    picked_up_at: null
+  }).in("id", activeItems.map(i => i.id));
   if (error) return alert("Gagal membatalkan persetujuan: " + error.message);
 
   const eqIds = activeItems.map(i => i.equipment_id).filter(Boolean);
   if (eqIds.length > 0) {
-    const { error: eqErr } = await sb
-      .from("equipment")
-      .update({
-        status: "Ready",
-        note: `Persetujuan dibatalkan oleh ${currentUser.username}`
-      })
-      .in("id", eqIds);
-    if (eqErr) alert("Status alat gagal dikembalikan ke Ready: " + eqErr.message);
+    await sb.from("equipment").update({ status: "Ready", note: `Persetujuan dibatalkan oleh ${currentUser.username}` }).in("id", eqIds);
   }
-
   renderAdminLogs();
   renderAdminEquipment();
 }
 
-// --- MODAL VERIFIKASI PENGEMBALIAN BATCH (WAJIB BALIK BARENGAN) ---
+// --- MODAL PENGEMBALIAN ---
 function openReturnModal(batchIdx) {
   const batch = cachedBatches[batchIdx];
   if (!batch) return;
-
   const borrowedItems = batch.items.filter(i => i.status === "Dipinjam");
   if (borrowedItems.length === 0) return;
 
   clearPhotoStore("return");
   activeReturnBatch = { batch, items: borrowedItems };
-
   document.getElementById("return-modal-title").textContent = `Terima ${borrowedItems.length} Alat (${batch.borrower})`;
   document.getElementById("return-receiver-name").textContent = `${currentUser.username} (${currentUser.role})`;
 
-  const listEl = document.getElementById("return-items-list");
-  listEl.innerHTML = borrowedItems.map(item => {
+  document.getElementById("return-items-list").innerHTML = borrowedItems.map(item => {
     const beforeUrl = normalizeUrl(item.photo_before_url);
     return `
       <div class="bg-ssc-black/60 border border-white/15 rounded-xl p-3.5 space-y-2.5">
@@ -1478,7 +1616,7 @@ function openReturnModal(batchIdx) {
         </div>
         ${renderPhotoPickerHtml("return", item.id, "Foto Close-Up Sesudah Kembali (Wajib)")}
         <div>
-          <input id="return-note-${item.id}" type="text" placeholder="Catatan alat ini (opsional, cth: baterai 2x lengkap)" class="w-full bg-ssc-navy border border-white/20 rounded-lg px-2.5 py-2 text-xs text-white" />
+          <input id="return-note-${item.id}" type="text" placeholder="Catatan alat ini (opsional)" class="w-full bg-ssc-navy border border-white/20 rounded-lg px-2.5 py-2 text-xs text-white" />
         </div>
       </div>
     `;
@@ -1496,7 +1634,6 @@ function closeReturnModal() {
 async function submitReturnVerification(e) {
   e.preventDefault();
   if (!activeReturnBatch) return;
-
   const btn = document.getElementById("return-submit-btn");
   const { items } = activeReturnBatch;
 
@@ -1513,11 +1650,7 @@ async function submitReturnVerification(e) {
     for (const item of items) {
       const condition = document.getElementById(`return-cond-${item.id}`).value;
       const note = document.getElementById(`return-note-${item.id}`).value.trim();
-
-      const photoAfterUrl = await convertToWebPAndUpload(
-        photoStore.return[item.id].file,
-        `sesudah-${item.id}`
-      );
+      const photoAfterUrl = await convertToWebPAndUpload(photoStore.return[item.id].file, `sesudah-${item.id}`);
       uploadedUrls.push(photoAfterUrl);
 
       const { error } = await sb.from("loans").update({
@@ -1528,7 +1661,6 @@ async function submitReturnVerification(e) {
         photo_after_url: photoAfterUrl,
         returned_at: new Date().toISOString()
       }).eq("id", item.id);
-
       if (error) throw new Error(error.message);
 
       if (item.equipment_id) {
@@ -1536,11 +1668,7 @@ async function submitReturnVerification(e) {
         const nextNote = condition === "Aman"
           ? `Kembali Aman — diterima ${currentUser.username}`
           : `Perlu cek (${condition}) — diterima ${currentUser.username}`;
-        const { error: eqErr } = await sb
-          .from("equipment")
-          .update({ status: nextEquipStatus, note: nextNote })
-          .eq("id", item.equipment_id);
-        if (eqErr) alert(`Status alat "${item.equipment_name}" gagal diperbarui: ${eqErr.message}`);
+        await sb.from("equipment").update({ status: nextEquipStatus, note: nextNote }).eq("id", item.equipment_id);
       }
     }
 
@@ -1548,9 +1676,7 @@ async function submitReturnVerification(e) {
     renderAdminLogs();
     renderAdminEquipment();
   } catch (err) {
-    if (uploadedUrls.length > 0) {
-      await deletePhotosFromStorage(uploadedUrls);
-    }
+    if (uploadedUrls.length > 0) await deletePhotosFromStorage(uploadedUrls);
     alert("Gagal menyimpan verifikasi pengembalian: " + err.message);
   } finally {
     btn.disabled = false;
@@ -1565,6 +1691,8 @@ async function addEquipment(e) {
     code: document.getElementById("new-alat-code").value.trim(),
     name: document.getElementById("new-alat-name").value.trim(),
     category: document.getElementById("new-alat-cat").value.trim(),
+    price_per_day: Number(document.getElementById("new-alat-price").value) || 0,
+    set_contents: document.getElementById("new-alat-set").value.trim() || null,
     status: "Ready",
     note: "Ditambahkan oleh " + currentUser.username
   }]);
@@ -1586,7 +1714,9 @@ function openEditEquipmentModal(id) {
   document.getElementById("edit-alat-id").value = item.id;
   document.getElementById("edit-alat-code").value = item.code || "";
   document.getElementById("edit-alat-name").value = item.name || "";
+  document.getElementById("edit-alat-set").value = item.set_contents || "";
   document.getElementById("edit-alat-cat").value = item.category || "";
+  document.getElementById("edit-alat-price").value = Number(item.price_per_day) || 0;
   document.getElementById("edit-alat-status").value = item.status || "Ready";
   document.getElementById("edit-alat-note").value = item.note || "";
   document.getElementById("edit-alat-modal").classList.remove("hidden");
@@ -1608,7 +1738,9 @@ async function submitEditEquipment(e) {
     const { error } = await sb.from("equipment").update({
       code: document.getElementById("edit-alat-code").value.trim(),
       name: document.getElementById("edit-alat-name").value.trim(),
+      set_contents: document.getElementById("edit-alat-set").value.trim() || null,
       category: document.getElementById("edit-alat-cat").value.trim(),
+      price_per_day: Number(document.getElementById("edit-alat-price").value) || 0,
       status: document.getElementById("edit-alat-status").value,
       note: document.getElementById("edit-alat-note").value.trim()
     }).eq("id", id);
@@ -1626,9 +1758,7 @@ async function submitEditEquipment(e) {
 
 async function deleteEquipment(id) {
   const item = cachedEquipment.find(e => e.id === id);
-  const label = item ? item.name : "alat ini";
-  if (!confirm(`Hapus alat "${label}" dari inventaris?`)) return;
-
+  if (!confirm(`Hapus alat "${item ? item.name : "ini"}" dari inventaris?`)) return;
   const { error } = await sb.from("equipment").delete().eq("id", id);
   if (error) return alert("Gagal menghapus alat: " + error.message);
   renderAdminEquipment();
@@ -1638,7 +1768,7 @@ async function renderAdminEquipment() {
   const tbody = document.getElementById("admin-alat-list");
   const { data, error } = await sb.from("equipment").select("*").order("id", { ascending: true });
   if (error || !data) {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat inventaris.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-4 text-rose-300">Gagal memuat inventaris.</td></tr>`;
     return;
   }
 
@@ -1650,18 +1780,27 @@ async function renderAdminEquipment() {
           ? "bg-amber-500/20 text-amber-200 border border-amber-400/30"
           : "bg-white/10 text-blue-200 border border-white/25");
 
+    const setHtml = e.set_contents
+      ? `<div class="text-[11px] font-normal text-slate-400">${escapeHtml(e.set_contents)}</div>`
+      : "";
+    const noteHtml = e.note
+      ? `<div class="text-[10px] font-normal text-blue-200/60 mt-0.5">Internal: ${escapeHtml(e.note)}</div>`
+      : "";
+
     return `
       <tr>
-        <td class="px-4 py-3 font-mono text-xs text-blue-200">${escapeHtml(e.code)}</td>
-        <td class="px-4 py-3 font-semibold text-white">
-          <div>${escapeHtml(e.name)}</div>
-          ${e.note ? `<div class="text-[11px] font-normal text-blue-200/70">${escapeHtml(e.note)}</div>` : ""}
+        <td class="px-4 py-3 font-mono text-xs text-blue-200 align-top">${escapeHtml(e.code)}</td>
+        <td class="px-4 py-3 align-top">
+          <div class="font-semibold text-white">${escapeHtml(e.name)}</div>
+          ${setHtml}
+          ${noteHtml}
         </td>
-        <td class="px-4 py-3 text-xs text-blue-100/80">${escapeHtml(e.category)}</td>
-        <td class="px-4 py-3">
+        <td class="px-4 py-3 text-xs text-blue-100/80 align-top">${escapeHtml(e.category)}</td>
+        <td class="px-4 py-3 text-xs font-bold text-emerald-300 whitespace-nowrap align-top">${formatRupiah(e.price_per_day)}</td>
+        <td class="px-4 py-3 align-top">
           <span class="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap ${statusBadge}">${escapeHtml(e.status)}</span>
         </td>
-        <td class="px-4 py-3">
+        <td class="px-4 py-3 align-top">
           <div class="flex flex-wrap items-center gap-1.5">
             <button onclick="setEquipmentStatus(${e.id}, 'Ready')" class="text-[11px] font-bold px-2.5 py-1 rounded ${e.status === 'Ready' ? 'bg-white text-[#0f1d45]' : 'border border-white/30 text-white hover:bg-white hover:text-[#0f1d45]'} transition">Ready</button>
             <button onclick="setEquipmentStatus(${e.id}, 'Tidak Tersedia')" class="text-[11px] font-bold px-2.5 py-1 rounded ${e.status === 'Tidak Tersedia' ? 'bg-blue-400 text-[#0f1d45]' : 'border border-blue-300/40 text-blue-200 hover:bg-blue-400 hover:text-[#0f1d45]'} transition">Tidak Tersedia</button>
@@ -1672,7 +1811,103 @@ async function renderAdminEquipment() {
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada inventaris alat.</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="px-4 py-4 text-white/60">Belum ada inventaris alat.</td></tr>`;
+}
+
+// --- MODERATOR: KELOLA KODE REDEEM ---
+function toggleRedeemValueInput() {
+  const type = document.getElementById("new-redeem-type").value;
+  const valInput = document.getElementById("new-redeem-value");
+  if (type === "free") {
+    valInput.value = "100";
+    valInput.disabled = true;
+    valInput.placeholder = "Gratis 100%";
+  } else if (type === "percent") {
+    valInput.disabled = false;
+    valInput.max = "100";
+    valInput.placeholder = "Persen (1-100)";
+  } else {
+    valInput.disabled = false;
+    valInput.removeAttribute("max");
+    valInput.placeholder = "Nominal Rp (cth: 50000)";
+  }
+}
+
+function generateRandomRedeemInput() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let rand = "";
+  for (let i = 0; i < 6; i++) {
+    rand += chars[Math.floor(Math.random() * chars.length)];
+  }
+  document.getElementById("new-redeem-code").value = `SSC-${rand}`;
+}
+
+async function addRedeemCode(e) {
+  e.preventDefault();
+  const code = document.getElementById("new-redeem-code").value.trim().toUpperCase();
+  const type = document.getElementById("new-redeem-type").value;
+  const value = type === "free" ? 100 : (Number(document.getElementById("new-redeem-value").value) || 0);
+
+  if (!code) return alert("Isi kode redeem.");
+  if (type === "percent" && (value < 1 || value > 100)) return alert("Nilai persen harus antara 1 sampai 100.");
+  if (type === "fixed" && value < 1) return alert("Nilai potongan nominal harus lebih dari 0.");
+
+  const { error } = await sb.from("redeem_codes").insert([{
+    code,
+    discount_type: type,
+    discount_value: value,
+    created_by: currentUser.username
+  }]);
+  if (error) return alert("Gagal membuat kode redeem: " + error.message);
+
+  e.target.reset();
+  toggleRedeemValueInput();
+  renderAdminRedeemCodes();
+}
+
+async function deleteRedeemCode(id, code) {
+  if (!confirm(`Hapus kode redeem "${code}"?`)) return;
+  const { error } = await sb.from("redeem_codes").delete().eq("id", id);
+  if (error) return alert("Gagal menghapus kode: " + error.message);
+  renderAdminRedeemCodes();
+}
+
+async function renderAdminRedeemCodes() {
+  const tbody = document.getElementById("admin-redeem-list");
+  if (!tbody) return;
+
+  const { data, error } = await sb.from("redeem_codes").select("*").order("id", { ascending: false });
+  if (error || !data) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-4 text-rose-300">Gagal memuat kode redeem. Pastikan SQL tabel redeem_codes sudah dijalankan di Supabase.</td></tr>`;
+    return;
+  }
+
+  cachedRedeemCodes = data;
+  tbody.innerHTML = data.map(r => {
+    let typeLabel = "Gratis 100%";
+    if (r.discount_type === "percent") typeLabel = `Diskon ${r.discount_value}%`;
+    if (r.discount_type === "fixed") typeLabel = `Potongan ${formatRupiah(r.discount_value)}`;
+
+    const statusBadge = r.is_used
+      ? `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/10 text-slate-400 border border-white/15">Sudah Dipakai</span>`
+      : `<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Aktif (1x Pakai)</span>`;
+
+    const usedInfo = r.is_used
+      ? `${escapeHtml(r.used_by || "-")}`
+      : `<span class="text-white/40">-</span>`;
+
+    return `
+      <tr>
+        <td class="px-4 py-3 font-mono font-bold text-white">${escapeHtml(r.code)}</td>
+        <td class="px-4 py-3 text-xs text-blue-200">${escapeHtml(typeLabel)}</td>
+        <td class="px-4 py-3">${statusBadge}</td>
+        <td class="px-4 py-3 text-xs text-blue-100/80">${usedInfo}</td>
+        <td class="px-4 py-3">
+          <button onclick="deleteRedeemCode(${r.id}, '${escapeHtml(r.code)}')" class="text-xs font-bold text-rose-300 hover:underline">Hapus</button>
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="5" class="px-4 py-4 text-white/60">Belum ada kode redeem.</td></tr>`;
 }
 
 // --- MODERATOR: KELOLA TALENT ---
@@ -1692,7 +1927,6 @@ async function addTalent(e) {
 function openEditTalentModal(id) {
   const t = cachedTalents.find(item => item.id === id);
   if (!t) return;
-
   syncRoleDropdowns();
   document.getElementById("edit-talent-id").value = t.id;
   document.getElementById("edit-talent-name").value = t.name || "";
@@ -1710,10 +1944,8 @@ async function submitEditTalent(e) {
   e.preventDefault();
   const btn = document.getElementById("edit-talent-btn");
   const id = Number(document.getElementById("edit-talent-id").value);
-
   btn.disabled = true;
   btn.textContent = "Menyimpan...";
-
   try {
     const { error } = await sb.from("talents").update({
       name: document.getElementById("edit-talent-name").value.trim(),
@@ -1721,7 +1953,6 @@ async function submitEditTalent(e) {
       contact: document.getElementById("edit-talent-contact").value.trim(),
       portfolio_url: normalizeUrl(document.getElementById("edit-talent-portfolio").value)
     }).eq("id", id);
-
     if (error) throw new Error(error.message);
     closeEditTalentModal();
     renderAdminTalents();
@@ -1736,7 +1967,6 @@ async function submitEditTalent(e) {
 async function deleteTalent(id) {
   const t = cachedTalents.find(item => item.id === id);
   if (!confirm(`Hapus talent "${t ? t.name : "ini"}"?`)) return;
-
   const { error } = await sb.from("talents").delete().eq("id", id);
   if (error) return alert("Gagal menghapus talent: " + error.message);
   renderAdminTalents();
@@ -1774,19 +2004,14 @@ async function renderAdminTalents() {
   }).join("") || `<p class="text-sm text-white/60">Belum ada talent.</p>`;
 }
 
-// --- OWNER: KELOLA PROFIL MODERATOR (Supabase Auth) ---
+// --- OWNER: KELOLA PROFIL MODERATOR ---
 async function renderAdminUsers() {
   const container = document.getElementById("admin-user-list");
-  const { data, error } = await sb
-    .from("admin_profiles")
-    .select("id, username, role")
-    .order("username", { ascending: true });
-
+  const { data, error } = await sb.from("admin_profiles").select("id, username, role").order("username", { ascending: true });
   if (error || !data) {
     container.innerHTML = `<p class="text-sm text-rose-300">Gagal memuat daftar profil admin.</p>`;
     return;
   }
-
   cachedUsers = data;
   container.innerHTML = data.map((u, idx) => `
     <div class="flex flex-wrap items-center justify-between gap-2 bg-ssc-navy/70 border border-white/15 rounded-lg px-4 py-3 text-sm">
@@ -1804,7 +2029,6 @@ async function renderAdminUsers() {
 function openEditUserModal(index) {
   const u = cachedUsers[index];
   if (!u) return;
-
   document.getElementById("edit-mod-old-user").value = u.id;
   document.getElementById("edit-mod-user").value = u.username;
   document.getElementById("edit-user-modal").classList.remove("hidden");
@@ -1819,16 +2043,10 @@ async function submitEditModerator(e) {
   const btn = document.getElementById("edit-mod-btn");
   const userId = document.getElementById("edit-mod-old-user").value;
   const newUsername = document.getElementById("edit-mod-user").value.trim();
-
   btn.disabled = true;
   btn.textContent = "Menyimpan...";
-
   try {
-    const { error } = await sb
-      .from("admin_profiles")
-      .update({ username: newUsername })
-      .eq("id", userId);
-
+    const { error } = await sb.from("admin_profiles").update({ username: newUsername }).eq("id", userId);
     if (error) throw new Error(error.message);
     closeEditUserModal();
     renderAdminUsers();
@@ -1843,8 +2061,7 @@ async function submitEditModerator(e) {
 async function deleteUser(index) {
   const u = cachedUsers[index];
   if (!u || u.role === "Owner") return;
-  if (!confirm(`Hapus profil moderator "${u.username}"? Akses dashboard langsung tercabut (email login bisa sekalian dihapus di Supabase Auth).`)) return;
-
+  if (!confirm(`Hapus profil moderator "${u.username}"?`)) return;
   const { error } = await sb.from("admin_profiles").delete().eq("id", u.id);
   if (error) return alert("Gagal menghapus profil: " + error.message);
   renderAdminUsers();
